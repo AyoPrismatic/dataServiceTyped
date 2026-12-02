@@ -1,7 +1,7 @@
 {
-	"passed": 39,
+	"passed": 40,
 	"failed": 0,
-	"known_failures": 19,
+	"known_failures": 18,
 	"tests": [
 		{"id": "value/get-set-update", "status": "pass"},
 		{"id": "value/raw-table-is-shared-not-copied", "status": "pass"},
@@ -27,7 +27,7 @@
 		{"id": "bug/no-stale-tables-after-replacing-a-parent", "status": "pass"},
 		{"id": "bug/changed-inside-callbacks", "status": "pass"},
 		{"id": "bug/insert-position-of-duplicates", "status": "pass"},
-		{"id": "bug/nested-callbacks-survive-a-missing-key", "status": "known_failure", "note": "upstream bug: a removed key drops callbacks registered below it"},
+		{"id": "bug/nested-callbacks-survive-a-missing-key", "status": "pass"},
 		{"id": "service/join-replicate-leave", "status": "pass"},
 		{"id": "service/client-writes-stay-local", "status": "pass"},
 		{"id": "service/clients-cannot-call-the-server", "status": "pass"},

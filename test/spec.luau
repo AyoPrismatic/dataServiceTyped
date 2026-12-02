@@ -327,7 +327,7 @@ test("bug/insert-position-of-duplicates", function()
 	eq(at, 3)
 end)
 
-known("bug/nested-callbacks-survive-a-missing-key", "upstream bug: a removed key drops callbacks registered below it", function()
+test("bug/nested-callbacks-survive-a-missing-key", function()
 	local v, got = value({ a = { item = { level = 1 } } }), {}
 	v.a.item.level.Changed(function(new)
 		table.insert(got, new or "nil")

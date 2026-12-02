@@ -8,6 +8,7 @@ local ARRAY_INSERTED_KEY = "_OnInsertCbs"
 local ARRAY_REMOVED_KEY = "_OnRemoveCbs"
 local KEY_ADDED_KEY = "_OnKeyAddedCbs"
 local KEY_REMOVED_KEY = "_OnKeyRemovedCbs"
+local CALLBACK_KEYS = { CHANGED_KEY, ARRAY_INSERTED_KEY, ARRAY_REMOVED_KEY, KEY_ADDED_KEY, KEY_REMOVED_KEY }
 local meta = {}
 local Value = { shouldRecordPath = false }
 
@@ -27,34 +28,36 @@ local function resolve(value: any): any
 	return container[rawget(value, KEY_KEY)]
 end
 
-local function adoptChildren(value: Value<any>)
+local function hasCallbackDeep(value: any): boolean
+	for _, key in CALLBACK_KEYS do
+		if rawget(value, key) ~= nil then
+			return true
+		end
+	end
+
+	for _, childValue in rawget(value, CHILDREN_KEY) or {} do
+		if hasCallbackDeep(childValue) then
+			return true
+		end
+	end
+
+	return false
+end
+
+-- Drops the nodes of keys that no longer exist, unless something listens to them.
+local function pruneChildren(value: Value<any>)
+	local children = rawget(value, CHILDREN_KEY) :: { [any]: any }?
+	if not children then
+		return
+	end
+
 	local raw = resolve(value)
 	if type(raw) ~= "table" then
 		return
 	end
 
-	local children = rawget(value, CHILDREN_KEY) :: { [any]: any }
-	if not children then
-		children = {}
-		rawset(value, CHILDREN_KEY, children)
-	end
-
-	for key, _ in raw :: any do
-		local childValue = children[key]
-		if not childValue then
-			childValue = Value.new(raw, key, value)
-			children[key] = childValue
-		end
-	end
-
 	for key, childValue in children do
-		if raw[key] ~= nil then
-			continue
-		end
-
-		-- Maybe change to hasCallbackDeep in future
-		local hasChangedCallback = rawget(childValue, CHANGED_KEY) ~= nil
-		if not hasChangedCallback then
+		if raw[key] == nil and not hasCallbackDeep(childValue) then
 			children[key] = nil
 		end
 	end
@@ -186,7 +189,7 @@ local function ArrayInsert<T>(value: Value<any>)
 		local posInsertedAt = pos or #raw + 1
 		table.insert(raw, posInsertedAt, item)
 
-		adoptChildren(value)
+		pruneChildren(value)
 		fireChangeAndReplicate(value, nil, "insert", shouldReplicate, item, pos)
 
 		local insertedCbs = rawget(value, ARRAY_INSERTED_KEY)
@@ -200,7 +203,7 @@ local function ArrayRemove<T>(value: Value<any>)
 	return function(pos: number?, shouldReplicate: boolean?)
 		local raw = value()
 		local removed = table.remove(raw, pos)
-		adoptChildren(value)
+		pruneChildren(value)
 		fireChangeAndReplicate(value, nil, "remove", shouldReplicate, pos)
 
 		local removedCbs = rawget(value, ARRAY_REMOVED_KEY)
@@ -272,7 +275,7 @@ meta.__call = function(value: Value<any>, ...)
 	end
 
 	local updatedRaw = rawParent[key]
-	adoptChildren(value)
+	pruneChildren(value)
 	sendChangedSignalToChildren(value, true)
 	fireChangeAndReplicate(value, raw, "set", shouldReplicate, updatedRaw)
 
@@ -334,8 +337,6 @@ function Value.new<T>(raw: T, key: string?, parent: Value<any>?, replicator: (({
 		[REPLICATOR_KEY] = replicator,
 		[CHILDREN_KEY] = nil,
 	}, meta)
-
-	adoptChildren(value :: any)
 
 	return value :: any
 end
