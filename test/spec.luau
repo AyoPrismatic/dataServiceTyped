@@ -827,7 +827,7 @@ test("bug/child-callbacks-fire-once", function()
 	eq(n, 21)
 end)
 
-known("bug/remove-position-after-a-callback-edits-the-array", "upstream bug: the position is computed after Changed ran", function()
+test("bug/remove-position-after-a-callback-edits-the-array", function()
 	local v, at = value({ list = { 1, 2, 3 } }), nil
 	v.list.Changed(function(list)
 		if #list == 2 then

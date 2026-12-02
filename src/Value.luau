@@ -220,13 +220,13 @@ end
 local function ArrayRemove<T>(value: Value<any>)
 	return function(pos: number?, shouldReplicate: boolean?)
 		local raw = value()
+		local posRemovedFrom = pos or #raw
 		local removed = table.remove(raw, pos)
 		pruneChildren(value)
 		fireChangeAndReplicate(value, nil, "remove", shouldReplicate, pos)
 
 		local removedCbs = rawget(value, ARRAY_REMOVED_KEY)
 		if removedCbs then
-			local posRemovedFrom = pos or #raw + 1
 			fireCallbacks(removedCbs, removed, posRemovedFrom)
 		end
 
