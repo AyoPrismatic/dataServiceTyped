@@ -801,7 +801,7 @@ test("bug/arrays-of-tables-after-remove", function()
 	deepEq(v(), { list = { { n = 7 }, { n = 51 } } })
 end)
 
-known("bug/updater-that-replaces-its-parent", "upstream bug: the result goes into the replaced table", function()
+test("bug/updater-that-replaces-its-parent", function()
 	local v = value({ a = { b = 1 } })
 	v.a.b(function(prev)
 		v.a({ b = 10 })

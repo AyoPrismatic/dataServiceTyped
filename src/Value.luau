@@ -286,7 +286,9 @@ meta.__call = function(value: Value<any>, ...)
 	local raw = if key ~= nil then rawParent[key] else rawParent -- Root has no key
 	local param, shouldReplicate = ...
 	if type(param) == "function" then
-		rawParent[key] = (param :: any)(raw) -- someValue(fn(prev) return prev + 1 end)
+		local new = (param :: any)(raw) -- someValue(fn(prev) return prev + 1 end)
+		rawParent = if parentValue then resolve(parentValue) else rawParent -- fn may have replaced it
+		rawParent[key] = new
 	else
 		rawParent[key] = param -- someValue(1)
 	end
