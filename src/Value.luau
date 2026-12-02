@@ -232,11 +232,10 @@ meta.__index = function(value: Value<any>, index: string)
 		return functionalKey(value)
 	end
 
-	local raw = value()
-	assert(
-		type(raw) == "table",
-		`attempted to index '{rawget(value, KEY_KEY)}'({typeof(raw)}) with '{index}'({typeof(index)})`
-	)
+	local raw = resolve(value)
+	if type(raw) ~= "table" then
+		error(`attempted to index '{rawget(value, KEY_KEY)}'({typeof(raw)}) with '{index}'({typeof(index)})`, 0)
+	end
 
 	local valueChildren = rawget(value, CHILDREN_KEY) :: any
 	if valueChildren and valueChildren[index] ~= nil then
