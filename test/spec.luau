@@ -621,7 +621,7 @@ test("service/option-viewed-user-and-dont-save", function()
 	end
 end)
 
-known("bug/failed-load-kicks-the-player", "upstream bug: indexes a nil profile and leaves the player without data", function()
+test("bug/failed-load-kicks-the-player", function()
 	local w = world({ dontSave = true }) -- GetAsync returns nil for a key that does not exist
 	local me = join()
 	task.wait(1)
@@ -638,7 +638,7 @@ known("bug/failed-load-kicks-the-player", "upstream bug: indexes a nil profile a
 	eq(#H.takeErrors(), 0)
 end)
 
-known("bug/leaving-while-loading", "upstream bug: errors on the nil profile", function()
+test("bug/leaving-while-loading", function()
 	local w = world()
 	local me = join()
 	H.leave(me)

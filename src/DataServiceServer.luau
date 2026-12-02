@@ -71,6 +71,7 @@ type MessageData = { key: string, data: { any } }
 
 local DataServiceServer = {
 	_profiles = {} :: any,
+	_loadingPlayers = {} :: { [Player]: boolean },
 	_waitSignals = {} :: { [Player]: Signal.Signal<any> },
 	_removalFunctions = {} :: { (player: Player, data: any) -> () },
 	_globalCallbacks = {} :: { [string]: (player: Player, { any }) -> boolean? },
@@ -136,6 +137,11 @@ function DataServiceServer.resetData(self: DataServiceServer<any>, player: Playe
 end
 
 function DataServiceServer:_playerAdded(player: Player)
+	if self._loadingPlayers[player] or self._profiles[player] then
+		return
+	end
+	self._loadingPlayers[player] = true
+
 	local userId = self.options.overridenUserId or self.options.viewedUserId or player.UserId
 	local index = self:_getProfileKey(userId)
 
@@ -148,6 +154,12 @@ function DataServiceServer:_playerAdded(player: Player)
 		elseif self.options.viewedUserId or self.options.dontSave then self.playerStore:GetAsync(index)
 		else self.playerStore:StartSessionAsync(index, storeCancel(player))
 
+	self._loadingPlayers[player] = nil
+	if not profile then
+		player:Kick(`Profile load fail - Please rejoin`)
+		return
+	end
+
 	profile:AddUserId(userId)
 	profile:Reconcile()
 	profile.OnSessionEnd:Connect(function()
@@ -156,7 +168,7 @@ function DataServiceServer:_playerAdded(player: Player)
 	end)
 
 	if not player:IsDescendantOf(Players) then
-		player:Kick(`Profile load fail - Please rejoin`)
+		profile:EndSession()
 		return
 	end
 
