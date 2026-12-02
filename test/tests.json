@@ -1,7 +1,7 @@
 {
-	"passed": 53,
+	"passed": 57,
 	"failed": 0,
-	"known_failures": 5,
+	"known_failures": 1,
 	"tests": [
 		{"id": "value/get-set-update", "status": "pass"},
 		{"id": "value/raw-table-is-shared-not-copied", "status": "pass"},
@@ -55,11 +55,11 @@
 		{"id": "bug/updater-that-replaces-its-parent", "status": "pass"},
 		{"id": "bug/child-callbacks-fire-once", "status": "pass"},
 		{"id": "bug/remove-position-after-a-callback-edits-the-array", "status": "pass"},
-		{"id": "bug/removing-callbacks-run-on-shutdown", "status": "known_failure", "note": "upstream bug: the session end clears the profile first, so the callbacks are skipped"},
-		{"id": "bug/removing-callbacks-run-on-another-server", "status": "known_failure", "note": "upstream bug: the session end clears the profile first, so the callbacks are skipped"},
-		{"id": "bug/removing-callbacks-run-once", "status": "known_failure", "note": "upstream bug: a second removal runs them again while one yields, and a self-disconnect skips the next"},
+		{"id": "bug/removing-callbacks-run-on-shutdown", "status": "pass"},
+		{"id": "bug/removing-callbacks-run-on-another-server", "status": "pass"},
+		{"id": "bug/removing-callbacks-run-once", "status": "pass"},
 		{"id": "bug/mock-messages-stay-in-mock", "status": "known_failure", "note": "upstream bug: sendGlobalMessage writes to the live store in mock mode"},
-		{"id": "bug/reset-message-is-shown", "status": "known_failure", "note": "upstream bug: ending the session kicks with another message first"},
+		{"id": "bug/reset-message-is-shown", "status": "pass"},
 		{"id": "service/player-added-twice", "status": "pass"}
 	]
 }

@@ -72,6 +72,7 @@ type MessageData = { key: string, data: { any } }
 local DataServiceServer = {
 	_profiles = {} :: any,
 	_loadingPlayers = {} :: { [Player]: boolean },
+	_removing = {} :: { [Player]: boolean },
 	_waitSignals = {} :: { [Player]: Signal.Signal<any> },
 	_removalFunctions = {} :: { (player: Player, data: any) -> () },
 	_globalCallbacks = {} :: { [string]: (player: Player, { any }) -> boolean? },
@@ -168,8 +169,12 @@ function DataServiceServer:_playerAdded(player: Player)
 	profile:AddUserId(userId)
 	profile:Reconcile()
 	profile.OnSessionEnd:Connect(function()
-		self._profiles[player] = nil
-		player:Kick(`Profile session end - Please rejoin`)
+		-- Still registered: the session ended on its own (shutdown or another server), and what
+		-- the removing callbacks write now still gets into the last save.
+		if self._profiles[player] == profile then
+			self:_playerRemoving(player)
+			player:Kick(`Profile session end - Please rejoin`)
+		end
 	end)
 
 	if not player:IsDescendantOf(Players) then
@@ -330,16 +335,22 @@ function DataServiceServer._playerRemoving(self: DataServiceServer<any>, player:
 		return
 	end
 
-	for _, fn in self._removalFunctions do
+	if self._removing[player] then
+		return
+	end
+	self._removing[player] = true
+
+	for _, fn in table.clone(self._removalFunctions) do
 		local success, err: any? = pcall(fn, player, profile.Data)
 		if not success then
 			warn(err or "Error in removal function for " .. player.Name)
 		end
 	end
 
-	profile:EndSession()
+	self._removing[player] = nil
 	self._profiles[player] = nil
 	self.data[player] = nil
+	profile:EndSession()
 end
 
 --[=[

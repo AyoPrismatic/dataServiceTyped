@@ -842,7 +842,7 @@ test("bug/remove-position-after-a-callback-edits-the-array", function()
 end)
 
 for _, how in { "shutdown", "another-server" } do
-	known(`bug/removing-callbacks-run-on-{how}`, "upstream bug: the session end clears the profile first, so the callbacks are skipped", function()
+	test(`bug/removing-callbacks-run-on-{how}`, function()
 		local w = world()
 		w.server.service:addPlayerRemovingCallback(function(_, data)
 			data.coins += 1
@@ -864,7 +864,7 @@ for _, how in { "shutdown", "another-server" } do
 	end)
 end
 
-known("bug/removing-callbacks-run-once", "upstream bug: a second removal runs them again while one yields, and a self-disconnect skips the next", function()
+test("bug/removing-callbacks-run-once", function()
 	local w = world()
 	local log, off = {}, nil
 	off = w.server.service:addPlayerRemovingCallback(function()
@@ -899,7 +899,7 @@ known("bug/mock-messages-stay-in-mock", "upstream bug: sendGlobalMessage writes 
 	eq(got, 4)
 end)
 
-known("bug/reset-message-is-shown", "upstream bug: ending the session kicks with another message first", function()
+test("bug/reset-message-is-shown", function()
 	local w = world()
 	local me = join()
 	task.wait(1)
