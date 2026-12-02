@@ -136,10 +136,28 @@ local function fireChangeAndReplicate<T>(
 	...
 )
 	local shouldReplicate = forcedReplication ~= false
-	local path = if Value.shouldRecordPath and shouldReplicate then {} else nil
 	local currentValue: any = value
 	local prevKey = nil
-	local replicaterFn
+
+	-- Replicate first: callbacks can write again, and the newer value has to be sent last.
+	if shouldReplicate then
+		local path = if Value.shouldRecordPath then {} else nil
+		local replicaterFn
+		local node: any = value
+		repeat
+			local pathKey = rawget(node, KEY_KEY)
+			if path and pathKey ~= nil then
+				table.insert(path, pathKey)
+			end
+
+			replicaterFn = replicaterFn or rawget(node, REPLICATOR_KEY)
+			node = rawget(node, PARENT_KEY)
+		until node == nil
+
+		if replicaterFn then
+			(replicaterFn :: any)(replicateType, path, ...)
+		end
+	end
 
 	local immediateParentValue = rawget(value, PARENT_KEY) :: any
 	if immediateParentValue ~= nil and replicateType == "set" then
@@ -160,27 +178,14 @@ local function fireChangeAndReplicate<T>(
 	end
 
 	repeat
-		local pathKey = rawget(currentValue, KEY_KEY)
-		if path and pathKey ~= nil then
-			table.insert(path, pathKey)
-		end
-
-		if not replicaterFn then
-			replicaterFn = rawget(currentValue, REPLICATOR_KEY)
-		end
-
 		local changedCbs = rawget(currentValue, CHANGED_KEY) :: any
 		if changedCbs then
 			fireCallbacks(changedCbs, resolve(currentValue), prevRawValue, prevKey)
 		end
 
-		prevKey = pathKey
+		prevKey = rawget(currentValue, KEY_KEY)
 		currentValue = rawget(currentValue, PARENT_KEY) :: any
 	until currentValue == nil
-
-	if shouldReplicate and replicaterFn then
-		(replicaterFn :: any)(replicateType, path, ...)
-	end
 end
 
 local function ArrayInsert<T>(value: Value<any>)

@@ -1,7 +1,7 @@
 {
-	"passed": 40,
+	"passed": 41,
 	"failed": 0,
-	"known_failures": 18,
+	"known_failures": 17,
 	"tests": [
 		{"id": "value/get-set-update", "status": "pass"},
 		{"id": "value/raw-table-is-shared-not-copied", "status": "pass"},
@@ -49,7 +49,7 @@
 		{"id": "bug/data-is-dropped-after-an-external-session-end", "status": "known_failure", "note": "upstream bug: the data table keeps players whose session ended elsewhere"},
 		{"id": "bug/late-callback-skips-departed-players", "status": "known_failure", "note": "upstream bug: the message is handled for a player who left and again on the next join"},
 		{"id": "bug/mock-mode-never-removes-live-data", "status": "known_failure", "note": "upstream bug: resetData deletes the live save while playing on mock data"},
-		{"id": "bug/writes-inside-callbacks-replicate-in-order", "status": "known_failure", "note": "upstream bug: the older value replicates last"},
+		{"id": "bug/writes-inside-callbacks-replicate-in-order", "status": "pass"},
 		{"id": "bug/deleted-keys-do-not-pile-up", "status": "known_failure", "note": "upstream bug: every deleted dictionary key keeps its node"},
 		{"id": "bug/arrays-of-tables-after-remove", "status": "pass"},
 		{"id": "bug/updater-that-replaces-its-parent", "status": "known_failure", "note": "upstream bug: the result goes into the replaced table"},

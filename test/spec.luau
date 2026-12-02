@@ -739,7 +739,7 @@ known("bug/mock-mode-never-removes-live-data", "upstream bug: resetData deletes 
 	eq(w.server.data[me].coins(), 5)
 end)
 
-known("bug/writes-inside-callbacks-replicate-in-order", "upstream bug: the older value replicates last", function()
+test("bug/writes-inside-callbacks-replicate-in-order", function()
 	local w = world()
 	local me = join()
 	task.wait(1)
