@@ -318,7 +318,7 @@ test("bug/changed-inside-callbacks", function()
 	deepEq(log, { 1, 2 })
 end)
 
-known("bug/insert-position-of-duplicates", "upstream bug: reports the first equal item's position", function()
+test("bug/insert-position-of-duplicates", function()
 	local v, at = value({ list = { 5, 7 } }), nil
 	v.list.OnInsert(function(_, position)
 		at = position

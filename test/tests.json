@@ -1,7 +1,7 @@
 {
-	"passed": 38,
+	"passed": 39,
 	"failed": 0,
-	"known_failures": 20,
+	"known_failures": 19,
 	"tests": [
 		{"id": "value/get-set-update", "status": "pass"},
 		{"id": "value/raw-table-is-shared-not-copied", "status": "pass"},
@@ -26,7 +26,7 @@
 		{"id": "value/fuzz-leaf-writes-10", "status": "pass"},
 		{"id": "bug/no-stale-tables-after-replacing-a-parent", "status": "pass"},
 		{"id": "bug/changed-inside-callbacks", "status": "pass"},
-		{"id": "bug/insert-position-of-duplicates", "status": "known_failure", "note": "upstream bug: reports the first equal item's position"},
+		{"id": "bug/insert-position-of-duplicates", "status": "pass"},
 		{"id": "bug/nested-callbacks-survive-a-missing-key", "status": "known_failure", "note": "upstream bug: a removed key drops callbacks registered below it"},
 		{"id": "service/join-replicate-leave", "status": "pass"},
 		{"id": "service/client-writes-stay-local", "status": "pass"},

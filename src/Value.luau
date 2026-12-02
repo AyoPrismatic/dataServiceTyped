@@ -183,18 +183,14 @@ end
 local function ArrayInsert<T>(value: Value<any>)
 	return function(item: T, pos: number?, shouldReplicate: boolean?)
 		local raw = value()
-		if pos then
-			table.insert(raw, pos, item)
-		else
-			table.insert(raw, item)
-		end
+		local posInsertedAt = pos or #raw + 1
+		table.insert(raw, posInsertedAt, item)
 
 		adoptChildren(value)
 		fireChangeAndReplicate(value, nil, "insert", shouldReplicate, item, pos)
 
 		local insertedCbs = rawget(value, ARRAY_INSERTED_KEY)
 		if insertedCbs then
-			local posInsertedAt = pos or table.find(raw, item)
 			fireCallbacks(insertedCbs, item, posInsertedAt)
 		end
 	end
