@@ -810,7 +810,7 @@ test("bug/updater-that-replaces-its-parent", function()
 	eq(v.a.b(), 2)
 end)
 
-known("bug/child-callbacks-fire-once", "upstream bug: nodes created by a callback change the table being iterated", function()
+test("bug/child-callbacks-fire-once", function()
 	local v, n = value({ a = {} }), 0
 	v.a.x.Changed(function()
 		n += 1

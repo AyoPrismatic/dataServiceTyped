@@ -1,7 +1,7 @@
 {
-	"passed": 43,
+	"passed": 44,
 	"failed": 0,
-	"known_failures": 15,
+	"known_failures": 14,
 	"tests": [
 		{"id": "value/get-set-update", "status": "pass"},
 		{"id": "value/raw-table-is-shared-not-copied", "status": "pass"},
@@ -53,7 +53,7 @@
 		{"id": "bug/deleted-keys-do-not-pile-up", "status": "pass"},
 		{"id": "bug/arrays-of-tables-after-remove", "status": "pass"},
 		{"id": "bug/updater-that-replaces-its-parent", "status": "pass"},
-		{"id": "bug/child-callbacks-fire-once", "status": "known_failure", "note": "upstream bug: nodes created by a callback change the table being iterated"},
+		{"id": "bug/child-callbacks-fire-once", "status": "pass"},
 		{"id": "bug/remove-position-after-a-callback-edits-the-array", "status": "known_failure", "note": "upstream bug: the position is computed after Changed ran"},
 		{"id": "bug/removing-callbacks-run-on-shutdown", "status": "known_failure", "note": "upstream bug: the session end clears the profile first, so the callbacks are skipped"},
 		{"id": "bug/removing-callbacks-run-on-another-server", "status": "known_failure", "note": "upstream bug: the session end clears the profile first, so the callbacks are skipped"},

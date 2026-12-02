@@ -88,7 +88,7 @@ local function sendChangedSignalToChildren(value: Value<any>, initial: boolean?)
 		return
 	end
 
-	for _, childValue in childrenValues do
+	for _, childValue in table.clone(childrenValues) do
 		sendChangedSignalToChildren(childValue)
 	end
 end
