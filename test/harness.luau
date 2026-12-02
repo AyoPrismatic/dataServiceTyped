@@ -540,7 +540,7 @@ function methods:GetPropertyChangedSignal(name)
 	return d.propSignals[name]
 end
 function methods:Kick(message)
-	data[self].kicked = message or ""
+	data[self].kicked = data[self].kicked or message or "" -- the first message wins
 	H.leave(self)
 end
 function methods:AddTag(tag)

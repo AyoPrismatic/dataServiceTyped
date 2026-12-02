@@ -11,8 +11,24 @@ local KEY_REMOVED_KEY = "_OnKeyRemovedCbs"
 local meta = {}
 local Value = { shouldRecordPath = false }
 
+-- The node's current raw value. Only the root holds a table, everything else is looked up
+-- through its parents, so a replaced table can't leave stale nodes behind.
+local function resolve(value: any): any
+	local parent = rawget(value, PARENT_KEY)
+	if parent == nil then
+		return rawget(value, CONTAINER_KEY)
+	end
+
+	local container = resolve(parent)
+	if type(container) ~= "table" then
+		return nil
+	end
+
+	return container[rawget(value, KEY_KEY)]
+end
+
 local function adoptChildren(value: Value<any>)
-	local raw = value()
+	local raw = resolve(value)
 	if type(raw) ~= "table" then
 		return
 	end
@@ -32,7 +48,6 @@ local function adoptChildren(value: Value<any>)
 	end
 
 	for key, childValue in children do
-		rawset(childValue, CONTAINER_KEY, raw)
 		if raw[key] ~= nil then
 			continue
 		end
@@ -244,14 +259,18 @@ meta.__index = function(value: Value<any>, index: string)
 end
 
 meta.__call = function(value: Value<any>, ...)
-	local rawParent = rawget(value, CONTAINER_KEY) :: any
-	local key = rawget(value, KEY_KEY) :: any
-	local raw = if key ~= nil then rawParent[key] else rawParent -- Root has no key
-
 	if select("#", ...) == 0 then -- someValue()
-		return raw
+		return resolve(value)
 	end
 
+	local parentValue = rawget(value, PARENT_KEY)
+	local key = rawget(value, KEY_KEY) :: any
+	local rawParent = if parentValue then resolve(parentValue) else rawget(value, CONTAINER_KEY) :: any
+	if type(rawParent) ~= "table" then
+		error(`attempted to set '{key}' but its parent is {typeof(rawParent)}`)
+	end
+
+	local raw = if key ~= nil then rawParent[key] else rawParent -- Root has no key
 	local param, shouldReplicate = ...
 	if type(param) == "function" then
 		rawParent[key] = (param :: any)(raw) -- someValue(fn(prev) return prev + 1 end)
@@ -318,7 +337,7 @@ function Value.new<T>(raw: T, key: string?, parent: Value<any>?, replicator: (({
 	local value = setmetatable({
 		[KEY_KEY] = key,
 		[PARENT_KEY] = parent,
-		[CONTAINER_KEY] = raw,
+		[CONTAINER_KEY] = if parent then nil else raw,
 		[REPLICATOR_KEY] = replicator,
 		[CHILDREN_KEY] = nil,
 	}, meta)

@@ -105,7 +105,7 @@ test("value/changed-arguments", function()
 	deepEq(log, { { "root", 2, 1, "other" } })
 end)
 
-known("bug/replacing-a-table-fires-its-children", "upstream bug: the grandchild's callback gets the old value", function()
+test("bug/replacing-a-table-fires-its-children", function()
 	local v = value({ a = { b = { c = 1 } } })
 	local log, rec = recorder()
 	v.a.b.Changed(function(new)
@@ -280,7 +280,7 @@ for seed = 1, 10 do
 	end)
 end
 
-known("bug/no-stale-tables-after-replacing-a-parent", "upstream bug: nodes below a replaced table keep reading and writing the old one", function()
+test("bug/no-stale-tables-after-replacing-a-parent", function()
 	local v = value({ a = { b = { c = 1 } } })
 	local held = v.a.b.c
 	v.a({ b = { c = 2 } })
@@ -678,6 +678,20 @@ known("bug/wait-for-data-when-the-player-leaves", "upstream bug: waiting threads
 	H.takeErrors()
 end)
 
+known("bug/wait-for-data-inside-player-removing", "upstream bug: the thread hangs forever", function()
+	local w = world(nil, { latency = 5 })
+	local me = join()
+	local result = "waiting"
+	Players.PlayerRemoving:Connect(function(player)
+		result = w.server.service:waitForData(player)
+	end)
+	H.leave(me)
+	task.wait(1)
+	eq(result, nil)
+	task.wait(10)
+	H.takeErrors()
+end)
+
 known("bug/data-is-dropped-after-an-external-session-end", "upstream bug: the data table keeps players whose session ended elsewhere", function()
 	local w = world()
 	local me = join()
@@ -703,6 +717,207 @@ known("bug/late-callback-skips-departed-players", "upstream bug: the message is 
 	task.wait(1)
 	deepEq(log, { { true, 1 } })
 	eq(#w.server.service._globalCallbackAdded:GetConnections(), 0)
+end)
+
+known("bug/mock-mode-never-removes-live-data", "upstream bug: resetData deletes the live save while playing on mock data", function()
+	local stored = {
+		Data = { coins = 3 },
+		MetaData = { ProfileCreateTime = 0, SessionLoadCount = 1, MetaTags = {} },
+		GlobalUpdates = { 0, {} },
+	}
+	local w = world({ useMock = true, resetData = true })
+	w.cloud.put("Default", "PLAYER_1", stored)
+	local me = join()
+	task.wait(1)
+	deepEq(w.cloud.raw("Default", "PLAYER_1"), stored)
+	w.server.data[me].coins(50)
+	w.server.service:resetData(me)
+	task.wait(1)
+	deepEq(w.cloud.raw("Default", "PLAYER_1"), stored)
+	me = join()
+	task.wait(1)
+	eq(w.server.data[me].coins(), 5)
+end)
+
+known("bug/writes-inside-callbacks-replicate-in-order", "upstream bug: the older value replicates last", function()
+	local w = world()
+	local me = join()
+	task.wait(1)
+	local client = w.server.client()
+	local data = w.server.data[me]
+	data.coins.Changed(function(coins)
+		if coins > 100 then
+			data.coins(100)
+		end
+	end)
+	data.coins(500)
+	eq(data.coins(), 100)
+	eq(client.coins(), 100)
+	data.list.OnInsert(function(item)
+		if item == "bad" then
+			data.list.Remove(1)
+		end
+	end)
+	data.list.Changed(function(list)
+		if #list == 1 and list[1] == "a" then
+			data.list.Insert("b")
+		end
+	end)
+	data.list.Insert("a")
+	deepEq(client.list(), { "a", "b" })
+end)
+
+known("bug/deleted-keys-do-not-pile-up", "upstream bug: every deleted dictionary key keeps its node", function()
+	local v = value({ items = {} })
+	for i = 1, 100 do
+		v.items[`id{i}`]({ count = 1 })
+		v.items[`id{i}`](nil)
+	end
+	local n = 0
+	for _ in rawget(v.items, "___C") or {} do
+		n += 1
+	end
+	eq(n, 0)
+	-- A held node still works, and can still be listened to.
+	local held, got = v.items.sword, nil
+	held({ count = 1 })
+	local heldCount = held.count
+	held(nil)
+	heldCount.Changed(function(new)
+		got = new
+	end)
+	v.items.sword({ count = 2 })
+	v.items.sword.count(3)
+	eq(got, 3)
+end)
+
+test("bug/arrays-of-tables-after-remove", function()
+	local v = value({ list = { { n = 1 }, { n = 2 } } })
+	v.list.Remove(1)
+	v.list[1].n(50)
+	deepEq(v(), { list = { { n = 50 } } })
+	v.list.Insert({ n = 7 }, 1)
+	v.list[2].n(51)
+	deepEq(v(), { list = { { n = 7 }, { n = 51 } } })
+end)
+
+known("bug/updater-that-replaces-its-parent", "upstream bug: the result goes into the replaced table", function()
+	local v = value({ a = { b = 1 } })
+	v.a.b(function(prev)
+		v.a({ b = 10 })
+		return prev + 1
+	end)
+	eq(v.a.b(), 2)
+end)
+
+known("bug/child-callbacks-fire-once", "upstream bug: nodes created by a callback change the table being iterated", function()
+	local v, n = value({ a = {} }), 0
+	v.a.x.Changed(function()
+		n += 1
+		for i = 1, 50 do
+			local _ = v.a[`new{i}`]
+		end
+	end)
+	for i = 1, 20 do
+		v.a[`y{i}`].Changed(function()
+			n += 1
+		end)
+	end
+	v.a({ x = 1 })
+	eq(n, 21)
+end)
+
+known("bug/remove-position-after-a-callback-edits-the-array", "upstream bug: the position is computed after Changed ran", function()
+	local v, at = value({ list = { 1, 2, 3 } }), nil
+	v.list.Changed(function(list)
+		if #list == 2 then
+			v.list.Insert(9)
+		end
+	end)
+	v.list.OnRemove(function(_, position)
+		at = position
+	end)
+	v.list.Remove()
+	eq(at, 3)
+end)
+
+for _, how in { "shutdown", "another-server" } do
+	known(`bug/removing-callbacks-run-on-{how}`, "upstream bug: the session end clears the profile first, so the callbacks are skipped", function()
+		local w = world()
+		w.server.service:addPlayerRemovingCallback(function(_, data)
+			data.coins += 1
+		end)
+		local me = join()
+		task.wait(1)
+		if how == "shutdown" then
+			w.server.close()
+		else
+			local Other = Cloud.server(w.cloud, "b")
+			local folder = H.instance("Folder", "Packages")
+			Other.run(function()
+				return H.require(H.build(specs.profileStore, "ProfileStore", folder))
+			end).New("Default", template):StartSessionAsync(key(me))
+			eq(kicked(me), "Profile session end - Please rejoin")
+		end
+		task.wait(1)
+		eq(w.cloud.raw("Default", key(me)).Data.coins, 6)
+	end)
+end
+
+known("bug/removing-callbacks-run-once", "upstream bug: a second removal runs them again while one yields, and a self-disconnect skips the next", function()
+	local w = world()
+	local log, off = {}, nil
+	off = w.server.service:addPlayerRemovingCallback(function()
+		off()
+		table.insert(log, 1)
+	end)
+	w.server.service:addPlayerRemovingCallback(function()
+		table.insert(log, 2)
+		task.wait(1)
+	end)
+	local me = join()
+	task.wait(1)
+	task.spawn(function()
+		w.server.service:resetData(me)
+	end)
+	H.leave(me)
+	task.wait(3)
+	deepEq(log, { 1, 2 })
+	eq(w.server.data[me], nil)
+end)
+
+known("bug/mock-messages-stay-in-mock", "upstream bug: sendGlobalMessage writes to the live store in mock mode", function()
+	local w = world({ useMock = true })
+	local got
+	w.server.service:addGlobalCallback("Gift", function(_, data)
+		got = data.amount
+	end)
+	w.server.service:sendGlobalMessage("Gift", 1, { amount = 4 })
+	eq(next(w.cloud.stores), nil)
+	join()
+	task.wait(1)
+	eq(got, 4)
+end)
+
+known("bug/reset-message-is-shown", "upstream bug: ending the session kicks with another message first", function()
+	local w = world()
+	local me = join()
+	task.wait(1)
+	w.server.service:resetData(me)
+	eq(kicked(me), "Your data has been reset. Please rejoin.")
+	eq(w.cloud.raw("Default", key(me)), nil)
+end)
+
+test("service/player-added-twice", function()
+	local w = world()
+	local me = join()
+	task.spawn(function()
+		pcall(w.server.service._playerAdded, w.server.service, me)
+	end)
+	task.wait(2)
+	eq(kicked(me), nil)
+	eq(w.server.data[me].coins(), 5)
+	H.takeErrors()
 end)
 
 H.finish("test/tests.json")
