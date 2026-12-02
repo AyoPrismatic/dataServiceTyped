@@ -1,7 +1,7 @@
 {
-	"passed": 36,
+	"passed": 38,
 	"failed": 0,
-	"known_failures": 22,
+	"known_failures": 20,
 	"tests": [
 		{"id": "value/get-set-update", "status": "pass"},
 		{"id": "value/raw-table-is-shared-not-copied", "status": "pass"},
@@ -9,7 +9,7 @@
 		{"id": "value/changed-arguments", "status": "pass"},
 		{"id": "bug/replacing-a-table-fires-its-children", "status": "pass"},
 		{"id": "value/disconnect", "status": "pass"},
-		{"id": "bug/disconnect-twice-keeps-the-other-registration", "status": "known_failure", "note": "upstream bug: the second call removes another registration of the same function"},
+		{"id": "bug/disconnect-twice-keeps-the-other-registration", "status": "pass"},
 		{"id": "value/arrays", "status": "pass"},
 		{"id": "value/dictionary-keys", "status": "pass"},
 		{"id": "value/replication", "status": "pass"},
@@ -25,7 +25,7 @@
 		{"id": "value/fuzz-leaf-writes-9", "status": "pass"},
 		{"id": "value/fuzz-leaf-writes-10", "status": "pass"},
 		{"id": "bug/no-stale-tables-after-replacing-a-parent", "status": "pass"},
-		{"id": "bug/changed-inside-callbacks", "status": "known_failure", "note": "upstream bug: a callback that disconnects itself makes the next one get skipped"},
+		{"id": "bug/changed-inside-callbacks", "status": "pass"},
 		{"id": "bug/insert-position-of-duplicates", "status": "known_failure", "note": "upstream bug: reports the first equal item's position"},
 		{"id": "bug/nested-callbacks-survive-a-missing-key", "status": "known_failure", "note": "upstream bug: a removed key drops callbacks registered below it"},
 		{"id": "service/join-replicate-leave", "status": "pass"},

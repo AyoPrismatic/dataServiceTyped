@@ -137,7 +137,7 @@ test("value/disconnect", function()
 	eq(n, 21)
 end)
 
-known("bug/disconnect-twice-keeps-the-other-registration", "upstream bug: the second call removes another registration of the same function", function()
+test("bug/disconnect-twice-keeps-the-other-registration", function()
 	local v, n = value({ a = 1 }), 0
 	local function count()
 		n += 1
@@ -294,7 +294,7 @@ test("bug/no-stale-tables-after-replacing-a-parent", function()
 	eq(held(), 3)
 end)
 
-known("bug/changed-inside-callbacks", "upstream bug: a callback that disconnects itself makes the next one get skipped", function()
+test("bug/changed-inside-callbacks", function()
 	local v, log = value({ a = 1 }), {}
 	local off
 	off = v.a.Changed(function()

@@ -60,14 +60,23 @@ local function adoptChildren(value: Value<any>)
 	end
 end
 
+type Registration = { callback: ((...any) -> ())? } -- callback is nil once disconnected
+
+-- The lists are never changed in place, so this loop is safe while callbacks connect and
+-- disconnect. New ones are called from the next change on.
+local function fireCallbacks(registrations: { Registration }, ...)
+	for _, registration in registrations do
+		if registration.callback then
+			task.spawn(registration.callback, ...)
+		end
+	end
+end
+
 local function sendChangedSignalToChildren(value: Value<any>, initial: boolean?)
 	if not initial then
 		local changedCbs = rawget(value, CHANGED_KEY) :: any
 		if changedCbs then
-			local raw = value()
-			for _, cb in changedCbs do
-				task.spawn(cb, raw)
-			end
+			fireCallbacks(changedCbs, resolve(value))
 		end
 	end
 
@@ -84,28 +93,27 @@ end
 local function createCallbackFn(fnKey: string)
 	return function(value: Value<any>)
 		return function<T>(cb: (T) -> () -> ())
-			local changedCbs = rawget(value, fnKey) :: any
-			if not changedCbs then
-				changedCbs = {}
-				rawset(value, fnKey, changedCbs)
-			end
+			local registration: Registration = { callback = cb :: any }
+			local current = rawget(value, fnKey) :: any
+			local changedCbs = if current then table.clone(current) else {}
+			table.insert(changedCbs, registration)
+			rawset(value, fnKey, changedCbs)
 
-			table.insert(changedCbs, cb)
 			return function()
+				if not registration.callback then
+					return
+				end
+
+				registration.callback = nil
 				local updatedCbs = rawget(value, fnKey) :: any
-				if not updatedCbs then
-					return
-				end
-
-				local cbIndex = table.find(updatedCbs, cb)
-				if not cbIndex then
-					return
-				end
-
-				table.remove(updatedCbs, cbIndex)
-				if #updatedCbs == 0 then
+				if #updatedCbs == 1 then
 					rawset(value, fnKey, nil)
+					return
 				end
+
+				updatedCbs = table.clone(updatedCbs)
+				table.remove(updatedCbs, table.find(updatedCbs, registration))
+				rawset(value, fnKey, updatedCbs)
 			end
 		end
 	end
@@ -138,16 +146,12 @@ local function fireChangeAndReplicate<T>(
 		if prevRawValue == nil and rawValue ~= nil then
 			local keyAddedCbs = rawget(immediateParentValue, KEY_ADDED_KEY) :: any
 			if keyAddedCbs then
-				for _, cb in keyAddedCbs do
-					task.spawn(cb, key, rawValue)
-				end
+				fireCallbacks(keyAddedCbs, key, rawValue)
 			end
 		elseif prevRawValue ~= nil and rawValue == nil then
 			local keyRemovedCbs = rawget(immediateParentValue, KEY_REMOVED_KEY) :: any
 			if keyRemovedCbs then
-				for _, cb in keyRemovedCbs do
-					task.spawn(cb, key, prevRawValue)
-				end
+				fireCallbacks(keyRemovedCbs, key, prevRawValue)
 			end
 		end
 	end
@@ -164,10 +168,7 @@ local function fireChangeAndReplicate<T>(
 
 		local changedCbs = rawget(currentValue, CHANGED_KEY) :: any
 		if changedCbs then
-			local v = currentValue()
-			for _, cb in changedCbs do
-				task.spawn(cb, v, prevRawValue, prevKey)
-			end
+			fireCallbacks(changedCbs, resolve(currentValue), prevRawValue, prevKey)
 		end
 
 		prevKey = pathKey
@@ -194,9 +195,7 @@ local function ArrayInsert<T>(value: Value<any>)
 		local insertedCbs = rawget(value, ARRAY_INSERTED_KEY)
 		if insertedCbs then
 			local posInsertedAt = pos or table.find(raw, item)
-			for _, cb in insertedCbs do
-				task.spawn(cb, item, posInsertedAt)
-			end
+			fireCallbacks(insertedCbs, item, posInsertedAt)
 		end
 	end
 end
@@ -211,9 +210,7 @@ local function ArrayRemove<T>(value: Value<any>)
 		local removedCbs = rawget(value, ARRAY_REMOVED_KEY)
 		if removedCbs then
 			local posRemovedFrom = pos or #raw + 1
-			for _, cb in removedCbs do
-				task.spawn(cb, removed, posRemovedFrom)
-			end
+			fireCallbacks(removedCbs, removed, posRemovedFrom)
 		end
 
 		return removed
