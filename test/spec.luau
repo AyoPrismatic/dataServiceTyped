@@ -886,7 +886,7 @@ test("bug/removing-callbacks-run-once", function()
 	eq(w.server.data[me], nil)
 end)
 
-known("bug/mock-messages-stay-in-mock", "upstream bug: sendGlobalMessage writes to the live store in mock mode", function()
+test("bug/mock-messages-stay-in-mock", function()
 	local w = world({ useMock = true })
 	local got
 	w.server.service:addGlobalCallback("Gift", function(_, data)
