@@ -32,6 +32,7 @@ local function adoptChildren(value: Value<any>)
 	end
 
 	for key, childValue in children do
+		rawset(childValue, CONTAINER_KEY, raw)
 		if raw[key] ~= nil then
 			continue
 		end
@@ -44,23 +45,15 @@ local function adoptChildren(value: Value<any>)
 	end
 end
 
-local function fireCallbacks(value: Value<any>, fnKey: string, ...)
-	local cbs = rawget(value, fnKey) :: any
-	if not cbs then
-		return
-	end
-
-	for _, cb in cbs do
-		local current = rawget(value, fnKey) :: any
-		if current == cbs or (current and table.find(current, cb)) then
-			task.spawn(cb, ...)
-		end
-	end
-end
-
 local function sendChangedSignalToChildren(value: Value<any>, initial: boolean?)
-	if not initial and rawget(value, CHANGED_KEY) then
-		fireCallbacks(value, CHANGED_KEY, value())
+	if not initial then
+		local changedCbs = rawget(value, CHANGED_KEY) :: any
+		if changedCbs then
+			local raw = value()
+			for _, cb in changedCbs do
+				task.spawn(cb, raw)
+			end
+		end
 	end
 
 	local childrenValues = rawget(value, CHILDREN_KEY)
@@ -76,10 +69,13 @@ end
 local function createCallbackFn(fnKey: string)
 	return function(value: Value<any>)
 		return function<T>(cb: (T) -> () -> ())
-			local changedCbs = table.clone(rawget(value, fnKey) or {}) :: any
-			table.insert(changedCbs, cb)
-			rawset(value, fnKey, changedCbs)
+			local changedCbs = rawget(value, fnKey) :: any
+			if not changedCbs then
+				changedCbs = {}
+				rawset(value, fnKey, changedCbs)
+			end
 
+			table.insert(changedCbs, cb)
 			return function()
 				local updatedCbs = rawget(value, fnKey) :: any
 				if not updatedCbs then
@@ -91,14 +87,10 @@ local function createCallbackFn(fnKey: string)
 					return
 				end
 
-				if #updatedCbs == 1 then
-					rawset(value, fnKey, nil)
-					return
-				end
-
-				updatedCbs = table.clone(updatedCbs)
 				table.remove(updatedCbs, cbIndex)
-				rawset(value, fnKey, updatedCbs)
+				if #updatedCbs == 0 then
+					rawset(value, fnKey, nil)
+				end
 			end
 		end
 	end
@@ -129,9 +121,19 @@ local function fireChangeAndReplicate<T>(
 		local rawValue = value()
 
 		if prevRawValue == nil and rawValue ~= nil then
-			fireCallbacks(immediateParentValue, KEY_ADDED_KEY, key, rawValue)
+			local keyAddedCbs = rawget(immediateParentValue, KEY_ADDED_KEY) :: any
+			if keyAddedCbs then
+				for _, cb in keyAddedCbs do
+					task.spawn(cb, key, rawValue)
+				end
+			end
 		elseif prevRawValue ~= nil and rawValue == nil then
-			fireCallbacks(immediateParentValue, KEY_REMOVED_KEY, key, prevRawValue)
+			local keyRemovedCbs = rawget(immediateParentValue, KEY_REMOVED_KEY) :: any
+			if keyRemovedCbs then
+				for _, cb in keyRemovedCbs do
+					task.spawn(cb, key, prevRawValue)
+				end
+			end
 		end
 	end
 
@@ -145,8 +147,12 @@ local function fireChangeAndReplicate<T>(
 			replicaterFn = rawget(currentValue, REPLICATOR_KEY)
 		end
 
-		if rawget(currentValue, CHANGED_KEY) then
-			fireCallbacks(currentValue, CHANGED_KEY, currentValue(), prevRawValue, prevKey)
+		local changedCbs = rawget(currentValue, CHANGED_KEY) :: any
+		if changedCbs then
+			local v = currentValue()
+			for _, cb in changedCbs do
+				task.spawn(cb, v, prevRawValue, prevKey)
+			end
 		end
 
 		prevKey = pathKey
@@ -170,8 +176,12 @@ local function ArrayInsert<T>(value: Value<any>)
 		adoptChildren(value)
 		fireChangeAndReplicate(value, nil, "insert", shouldReplicate, item, pos)
 
-		if rawget(value, ARRAY_INSERTED_KEY) then
-			fireCallbacks(value, ARRAY_INSERTED_KEY, item, pos or table.find(raw, item))
+		local insertedCbs = rawget(value, ARRAY_INSERTED_KEY)
+		if insertedCbs then
+			local posInsertedAt = pos or table.find(raw, item)
+			for _, cb in insertedCbs do
+				task.spawn(cb, item, posInsertedAt)
+			end
 		end
 	end
 end
@@ -183,8 +193,12 @@ local function ArrayRemove<T>(value: Value<any>)
 		adoptChildren(value)
 		fireChangeAndReplicate(value, nil, "remove", shouldReplicate, pos)
 
-		if rawget(value, ARRAY_REMOVED_KEY) then
-			fireCallbacks(value, ARRAY_REMOVED_KEY, removed, pos or #raw + 1)
+		local removedCbs = rawget(value, ARRAY_REMOVED_KEY)
+		if removedCbs then
+			local posRemovedFrom = pos or #raw + 1
+			for _, cb in removedCbs do
+				task.spawn(cb, removed, posRemovedFrom)
+			end
 		end
 
 		return removed
@@ -208,9 +222,10 @@ meta.__index = function(value: Value<any>, index: string)
 	end
 
 	local raw = value()
-	if type(raw) ~= "table" then
-		error(`attempted to index '{rawget(value, KEY_KEY)}'({typeof(raw)}) with '{index}'({typeof(index)})`)
-	end
+	assert(
+		type(raw) == "table",
+		`attempted to index '{rawget(value, KEY_KEY)}'({typeof(raw)}) with '{index}'({typeof(index)})`
+	)
 
 	local valueChildren = rawget(value, CHILDREN_KEY) :: any
 	if valueChildren and valueChildren[index] ~= nil then
@@ -229,18 +244,12 @@ meta.__index = function(value: Value<any>, index: string)
 end
 
 meta.__call = function(value: Value<any>, ...)
-	local parentValue = rawget(value, PARENT_KEY) :: any
-	local rawParent = if parentValue then parentValue() else rawget(value, CONTAINER_KEY) :: any
+	local rawParent = rawget(value, CONTAINER_KEY) :: any
 	local key = rawget(value, KEY_KEY) :: any
-	local hasParent = type(rawParent) == "table"
-	local raw = if not hasParent then nil elseif key ~= nil then rawParent[key] else rawParent -- Root has no key
+	local raw = if key ~= nil then rawParent[key] else rawParent -- Root has no key
 
 	if select("#", ...) == 0 then -- someValue()
 		return raw
-	end
-
-	if not hasParent then
-		error(`attempted to set '{key}' but its parent is {typeof(rawParent)}`)
 	end
 
 	local param, shouldReplicate = ...
@@ -273,46 +282,43 @@ type ValueArrayMeta<T> = {
 	OnRemove: OnArrayRemove<T>,
 	OnInsert: OnArrayInsert<T>,
 }
-type ValueCall<T> = ((T | (T) -> T)?, boolean?) -> T
-export type ValueBase<T> = ValueCall<T> & ValueMeta<T>
+export type ValueBase<T> = (((T | (T) -> T)?, boolean?) -> T) & ValueMeta<T>
+type ValueArrayBase<T, U> = ValueBase<T> & ValueArrayMeta<U>
 export type Value<T> = ValueType<T>
 
 -- selene: allow(undefined_variable)
 type function ValueType(T)
-	local node = types.newtable()
-	local function addProperties(from)
-		for key, prop in from:properties() do
-			node:setproperty(key, prop.read)
-		end
+	local base = ValueBase(T)
+	if not T:is("table") then
+		return base
 	end
 
-	addProperties(ValueMeta(T))
-	if T:is("table") then
-		local indexer = T:indexer()
-		if indexer and indexer.index:is("number") then -- { T }
-			addProperties(ValueArrayMeta(indexer.readresult))
-		elseif indexer then -- { [string]: T }
-			addProperties(ValueDictMeta(indexer.readresult))
-		else -- { a: x, b: y, c: z }
-			addProperties(ValueDictMeta(types.any))
-		end
+	local indexer = T:indexer()
+	if indexer then -- { [string]: T } or { any }
+		local new = types.newtable()
+		local index = indexer.index
+		local result = indexer.readresult
+		local valueBase = if index:is("number")
+			then ValueArrayBase(T, result)
+			else types.intersectionof(ValueDictMeta(result), base)
 
+		new:setindexer(index, ValueType(result))
+		return types.intersectionof(valueBase, new)
+	else -- { a: x, b: y, c: z }
+		local children = types.newtable()
 		for key, prop in T:properties() do
-			node:setproperty(key, ValueType(prop.read))
+			children:setproperty(key, ValueType(prop.read))
 		end
-		if indexer then
-			node:setindexer(indexer.index, ValueType(indexer.readresult))
-		end
-	end
 
-	return types.intersectionof(ValueCall(T), node)
+		return types.intersectionof(base, children, ValueDictMeta(types.any))
+	end
 end
 
 function Value.new<T>(raw: T, key: string?, parent: Value<any>?, replicator: (({ string }, any?) -> ())?): ValueType<T>
 	local value = setmetatable({
 		[KEY_KEY] = key,
 		[PARENT_KEY] = parent,
-		[CONTAINER_KEY] = if parent then nil else raw, -- only the root holds its table
+		[CONTAINER_KEY] = raw,
 		[REPLICATOR_KEY] = replicator,
 		[CHILDREN_KEY] = nil,
 	}, meta)

@@ -71,7 +71,6 @@ type MessageData = { key: string, data: { any } }
 
 local DataServiceServer = {
 	_profiles = {} :: any,
-	_loadingPlayers = {} :: { [Player]: boolean },
 	_waitSignals = {} :: { [Player]: Signal.Signal<any> },
 	_removalFunctions = {} :: { (player: Player, data: any) -> () },
 	_globalCallbacks = {} :: { [string]: (player: Player, { any }) -> boolean? },
@@ -83,37 +82,19 @@ local DataServiceServer = {
 	@class DataServiceServer
 	The server-side service for managing player data.
 ]=]
-function DataServiceServer:_configure<T>(options: DataOptions<T>)
+function DataServiceServer:init<T>(options: DataOptions<T>)
 	assert(RunService:IsServer(), "DataServiceServer can only be used on the server.")
-	assert(not self.options, "DataServiceServer has already been configured.")
+	assert(not self.playerStore, "DataServiceServer has already been initialized.")
 	Value.shouldRecordPath = true
 	self.options = options
-	self.data.Service = self
-	return self.data
-end
-
---[=[
-	@method init
-	@within DataServiceServer
-
-	Initializes the server and begins loading player data.
-	Call this after defining any overridden methods such as `onPlayerInit`.
-
-	```lua
-	function Data.Service:onPlayerInit(player: Player, data: DataTemplate): ()
-		data.sessionJoinTime = os.time()
-	end
-
-	Data.Service:init()
-	```
-]=]
-function DataServiceServer:init()
-	assert(RunService:IsServer(), "DataServiceServer can only be used on the server.")
-	assert(self.options, "DataServiceServer has not been configured.")
-	assert(not self.playerStore, "DataServiceServer has already been initialized.")
 	self.networker = Networker.server.new("DataService", self, {})
-	self.playerStore =
-		ProfileStore.New(self.options.profileStoreIndex or DEFAULT_PROFILE_STORE_INDEX, self.options.template)
+	self.playerStore = ProfileStore.New(options.profileStoreIndex or DEFAULT_PROFILE_STORE_INDEX, options.template)
+
+	for _, player: Player in Players:GetPlayers() do
+		task.spawn(function()
+			self:_playerAdded(player)
+		end)
+	end
 
 	Players.PlayerAdded:Connect(function(player: Player)
 		self:_playerAdded(player)
@@ -123,11 +104,8 @@ function DataServiceServer:init()
 		self:_playerRemoving(player)
 	end)
 
-	for _, player: Player in Players:GetPlayers() do
-		task.spawn(function()
-			self:_playerAdded(player)
-		end)
-	end
+	self.data.Service = self
+	return self.data
 end
 
 local function storeCancel(player: Player)
@@ -158,11 +136,6 @@ function DataServiceServer.resetData(self: DataServiceServer<any>, player: Playe
 end
 
 function DataServiceServer:_playerAdded(player: Player)
-	if self._loadingPlayers[player] or self._profiles[player] then
-		return
-	end
-	self._loadingPlayers[player] = true
-
 	local userId = self.options.overridenUserId or self.options.viewedUserId or player.UserId
 	local index = self:_getProfileKey(userId)
 
@@ -174,14 +147,6 @@ function DataServiceServer:_playerAdded(player: Player)
 		then self.playerStore.Mock:StartSessionAsync(index, storeCancel(player))
 		elseif self.options.viewedUserId or self.options.dontSave then self.playerStore:GetAsync(index)
 		else self.playerStore:StartSessionAsync(index, storeCancel(player))
-	self._loadingPlayers[player] = nil
-
-	if not profile then
-		if player:IsDescendantOf(Players) then
-			player:Kick(`Profile load fail - Please rejoin`)
-		end
-		return
-	end
 
 	profile:AddUserId(userId)
 	profile:Reconcile()
@@ -191,7 +156,7 @@ function DataServiceServer:_playerAdded(player: Player)
 	end)
 
 	if not player:IsDescendantOf(Players) then
-		profile:EndSession()
+		player:Kick(`Profile load fail - Please rejoin`)
 		return
 	end
 
@@ -303,8 +268,6 @@ end
 		print(player.Name .. " has initialized with data:", data)
 		data.sessionJoinTime = os.time() -- We can directly modify data since no connections exist yet.
 	end
-
-	Data.Service:init()
 	```
 
 	:::note
@@ -315,28 +278,18 @@ function DataServiceServer.onPlayerInit<T>(_self: DataServiceServer<T>, _player:
 
 function DataServiceServer._initPlayer<T>(self: DataServiceServer<any>, player: Player, data: T): ()
 	self:onPlayerInit(player, data)
-	if not self._profiles[player] then -- Removed while onPlayerInit yielded
-		return
-	end
-
 	self.networker:fire(player, "load", data)
 
 	self.data[player] = Value.new(data, nil, nil, function(replicateType: string, path: { string }, ...)
 		self.networker:fire(player, replicateType, path, ...)
 	end)
 
-	self:_resolveWaiters(player)
-end
-
-function DataServiceServer._resolveWaiters(self: DataServiceServer<any>, player: Player): ()
 	local waitSignal = self._waitSignals[player]
-	if not waitSignal then
-		return
+	if waitSignal then
+		waitSignal:Fire()
+		waitSignal:Destroy()
+		self._waitSignals[player] = nil
 	end
-
-	self._waitSignals[player] = nil
-	waitSignal:Fire()
-	waitSignal:Destroy()
 end
 
 function DataServiceServer._playerRemoving(self: DataServiceServer<any>, player: Player): ()
@@ -354,6 +307,13 @@ function DataServiceServer._playerRemoving(self: DataServiceServer<any>, player:
 
 	profile:EndSession()
 	self._profiles[player] = nil
+
+	local waitSignal = self._waitSignals[player]
+	if waitSignal then
+		waitSignal:Destroy()
+		self._waitSignals[player] = nil
+	end
+
 	self.data[player] = nil
 end
 
@@ -423,15 +383,14 @@ end
 	@within DataServiceServer
 	@yields
 	@param player Player
-	@return Data?
+	@return Data
 
 	Waits for the player's data to be initialized and returns it.
 	If the data is already available, it returns immediately.
-	Returns nil if the player leaves before their data loads.
 ]=]
-function DataServiceServer.waitForData<T>(self: DataServiceServer<T>, player: Player): Value.Value<T>?
+function DataServiceServer.waitForData(self: DataServiceServer<any>, player: Player): any
 	local data = self.data[player]
-	if data or not player:IsDescendantOf(Players) then
+	if data then
 		return data
 	end
 
@@ -439,15 +398,6 @@ function DataServiceServer.waitForData<T>(self: DataServiceServer<T>, player: Pl
 	if not waitSignal then
 		waitSignal = Signal.new()
 		self._waitSignals[player] = waitSignal
-
-		-- Covers every way a player can leave before loading (load failure, kick, leaving mid-load)
-		local leftConnection: RBXScriptConnection
-		leftConnection = player.AncestryChanged:Connect(function()
-			if not player:IsDescendantOf(Players) then
-				leftConnection:Disconnect()
-				self:_resolveWaiters(player)
-			end
-		end)
 	end
 
 	waitSignal:Wait()
@@ -456,14 +406,13 @@ end
 
 export type DataServiceServer<T> = typeof(DataServiceServer) & {
 	networker: Networker.Server,
-	data: { [Player]: Value.Value<T> },
+	data: { [Player]: Value.Value<any> },
 	options: DataOptions<T>,
 	playerStore: any,
 }
 
 export type Public<T> = {
-	init: (self: any) -> (),
-	waitForData: (self: any, player: Player) -> Value.Value<T>?,
+	waitForData: (self: any, player: Player) -> (),
 	onPlayerInit: (self: any, player: Player, data: T) -> (),
 	getProfile: (self: any, player: Player) -> any,
 	asyncGetProfile: (self: any, userId: number | string) -> any,
