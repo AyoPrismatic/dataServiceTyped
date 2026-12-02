@@ -1,7 +1,7 @@
 {
-	"passed": 52,
+	"passed": 53,
 	"failed": 0,
-	"known_failures": 6,
+	"known_failures": 5,
 	"tests": [
 		{"id": "value/get-set-update", "status": "pass"},
 		{"id": "value/raw-table-is-shared-not-copied", "status": "pass"},
@@ -48,7 +48,7 @@
 		{"id": "bug/wait-for-data-inside-player-removing", "status": "pass"},
 		{"id": "bug/data-is-dropped-after-an-external-session-end", "status": "pass"},
 		{"id": "bug/late-callback-skips-departed-players", "status": "pass"},
-		{"id": "bug/mock-mode-never-removes-live-data", "status": "known_failure", "note": "upstream bug: resetData deletes the live save while playing on mock data"},
+		{"id": "bug/mock-mode-never-removes-live-data", "status": "pass"},
 		{"id": "bug/writes-inside-callbacks-replicate-in-order", "status": "pass"},
 		{"id": "bug/deleted-keys-do-not-pile-up", "status": "pass"},
 		{"id": "bug/arrays-of-tables-after-remove", "status": "pass"},

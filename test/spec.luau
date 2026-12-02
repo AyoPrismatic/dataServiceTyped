@@ -719,7 +719,7 @@ test("bug/late-callback-skips-departed-players", function()
 	eq(#w.server.service._globalCallbackAdded:GetConnections(), 0)
 end)
 
-known("bug/mock-mode-never-removes-live-data", "upstream bug: resetData deletes the live save while playing on mock data", function()
+test("bug/mock-mode-never-removes-live-data", function()
 	local stored = {
 		Data = { coins = 3 },
 		MetaData = { ProfileCreateTime = 0, SessionLoadCount = 1, MetaTags = {} },

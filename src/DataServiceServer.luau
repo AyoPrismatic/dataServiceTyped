@@ -132,8 +132,13 @@ end
 function DataServiceServer.resetData(self: DataServiceServer<any>, player: Player): ()
 	local index = self:_getProfileKey(player.UserId)
 	self:_playerRemoving(player)
-	self.playerStore:RemoveAsync(index)
+	self:_removeProfile(index)
 	player:Kick("Your data has been reset. Please rejoin.")
+end
+
+function DataServiceServer._removeProfile(self: DataServiceServer<any>, index: string): ()
+	local store = if self.options.useMock then self.playerStore.Mock else self.playerStore
+	store:RemoveAsync(index)
 end
 
 function DataServiceServer:_playerAdded(player: Player)
@@ -146,7 +151,7 @@ function DataServiceServer:_playerAdded(player: Player)
 	local index = self:_getProfileKey(userId)
 
 	if self.options.resetData and not self.options.viewedUserId then
-		self.playerStore:RemoveAsync(index)
+		self:_removeProfile(index)
 	end
 
 	local profile = if self.options.useMock
