@@ -300,17 +300,22 @@ function DataServiceServer._initPlayer<T>(self: DataServiceServer<any>, player: 
 		self.networker:fire(player, replicateType, path, ...)
 	end)
 
+	self:_resolveWaiters(player)
+end
+
+function DataServiceServer._resolveWaiters(self: DataServiceServer<any>, player: Player): ()
 	local waitSignal = self._waitSignals[player]
 	if waitSignal then
+		self._waitSignals[player] = nil
 		waitSignal:Fire()
 		waitSignal:Destroy()
-		self._waitSignals[player] = nil
 	end
 end
 
 function DataServiceServer._playerRemoving(self: DataServiceServer<any>, player: Player): ()
 	local profile = self._profiles[player] :: any
-	if not profile then
+	if not profile then -- Never loaded, or the session already ended
+		self.data[player] = nil
 		return
 	end
 
@@ -323,13 +328,6 @@ function DataServiceServer._playerRemoving(self: DataServiceServer<any>, player:
 
 	profile:EndSession()
 	self._profiles[player] = nil
-
-	local waitSignal = self._waitSignals[player]
-	if waitSignal then
-		waitSignal:Destroy()
-		self._waitSignals[player] = nil
-	end
-
 	self.data[player] = nil
 end
 
@@ -403,10 +401,11 @@ end
 
 	Waits for the player's data to be initialized and returns it.
 	If the data is already available, it returns immediately.
+	Returns nil if the player leaves before their data loads.
 ]=]
 function DataServiceServer.waitForData(self: DataServiceServer<any>, player: Player): any
 	local data = self.data[player]
-	if data then
+	if data or not player:IsDescendantOf(Players) then
 		return data
 	end
 
@@ -414,6 +413,15 @@ function DataServiceServer.waitForData(self: DataServiceServer<any>, player: Pla
 	if not waitSignal then
 		waitSignal = Signal.new()
 		self._waitSignals[player] = waitSignal
+
+		-- Covers every way to leave before loading (load failure, kick, leaving mid-load)
+		local leftConnection: RBXScriptConnection
+		leftConnection = player.AncestryChanged:Connect(function()
+			if not player:IsDescendantOf(Players) then
+				leftConnection:Disconnect()
+				self:_resolveWaiters(player)
+			end
+		end)
 	end
 
 	waitSignal:Wait()

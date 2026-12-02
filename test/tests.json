@@ -1,7 +1,7 @@
 {
-	"passed": 48,
+	"passed": 51,
 	"failed": 0,
-	"known_failures": 10,
+	"known_failures": 7,
 	"tests": [
 		{"id": "value/get-set-update", "status": "pass"},
 		{"id": "value/raw-table-is-shared-not-copied", "status": "pass"},
@@ -44,9 +44,9 @@
 		{"id": "bug/failed-load-kicks-the-player", "status": "pass"},
 		{"id": "bug/leaving-while-loading", "status": "pass"},
 		{"id": "bug/leaving-during-on-player-init", "status": "pass"},
-		{"id": "bug/wait-for-data-when-the-player-leaves", "status": "known_failure", "note": "upstream bug: waiting threads hang forever"},
-		{"id": "bug/wait-for-data-inside-player-removing", "status": "known_failure", "note": "upstream bug: the thread hangs forever"},
-		{"id": "bug/data-is-dropped-after-an-external-session-end", "status": "known_failure", "note": "upstream bug: the data table keeps players whose session ended elsewhere"},
+		{"id": "bug/wait-for-data-when-the-player-leaves", "status": "pass"},
+		{"id": "bug/wait-for-data-inside-player-removing", "status": "pass"},
+		{"id": "bug/data-is-dropped-after-an-external-session-end", "status": "pass"},
 		{"id": "bug/late-callback-skips-departed-players", "status": "known_failure", "note": "upstream bug: the message is handled for a player who left and again on the next join"},
 		{"id": "bug/mock-mode-never-removes-live-data", "status": "known_failure", "note": "upstream bug: resetData deletes the live save while playing on mock data"},
 		{"id": "bug/writes-inside-callbacks-replicate-in-order", "status": "pass"},

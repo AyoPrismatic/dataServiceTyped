@@ -661,7 +661,7 @@ test("bug/leaving-during-on-player-init", function()
 	eq(w.cloud.raw("Default", key(me)).MetaData.ActiveSession, nil)
 end)
 
-known("bug/wait-for-data-when-the-player-leaves", "upstream bug: waiting threads hang forever", function()
+test("bug/wait-for-data-when-the-player-leaves", function()
 	local w = world(nil, { latency = 5 })
 	local me = join()
 	local result = "waiting"
@@ -678,7 +678,7 @@ known("bug/wait-for-data-when-the-player-leaves", "upstream bug: waiting threads
 	H.takeErrors()
 end)
 
-known("bug/wait-for-data-inside-player-removing", "upstream bug: the thread hangs forever", function()
+test("bug/wait-for-data-inside-player-removing", function()
 	local w = world(nil, { latency = 5 })
 	local me = join()
 	local result = "waiting"
@@ -692,7 +692,7 @@ known("bug/wait-for-data-inside-player-removing", "upstream bug: the thread hang
 	H.takeErrors()
 end)
 
-known("bug/data-is-dropped-after-an-external-session-end", "upstream bug: the data table keeps players whose session ended elsewhere", function()
+test("bug/data-is-dropped-after-an-external-session-end", function()
 	local w = world()
 	local me = join()
 	task.wait(1)
