@@ -1,7 +1,7 @@
 {
-	"passed": 41,
+	"passed": 42,
 	"failed": 0,
-	"known_failures": 17,
+	"known_failures": 16,
 	"tests": [
 		{"id": "value/get-set-update", "status": "pass"},
 		{"id": "value/raw-table-is-shared-not-copied", "status": "pass"},
@@ -50,7 +50,7 @@
 		{"id": "bug/late-callback-skips-departed-players", "status": "known_failure", "note": "upstream bug: the message is handled for a player who left and again on the next join"},
 		{"id": "bug/mock-mode-never-removes-live-data", "status": "known_failure", "note": "upstream bug: resetData deletes the live save while playing on mock data"},
 		{"id": "bug/writes-inside-callbacks-replicate-in-order", "status": "pass"},
-		{"id": "bug/deleted-keys-do-not-pile-up", "status": "known_failure", "note": "upstream bug: every deleted dictionary key keeps its node"},
+		{"id": "bug/deleted-keys-do-not-pile-up", "status": "pass"},
 		{"id": "bug/arrays-of-tables-after-remove", "status": "pass"},
 		{"id": "bug/updater-that-replaces-its-parent", "status": "known_failure", "note": "upstream bug: the result goes into the replaced table"},
 		{"id": "bug/child-callbacks-fire-once", "status": "known_failure", "note": "upstream bug: nodes created by a callback change the table being iterated"},

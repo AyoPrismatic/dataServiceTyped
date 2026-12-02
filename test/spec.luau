@@ -767,7 +767,7 @@ test("bug/writes-inside-callbacks-replicate-in-order", function()
 	deepEq(client.list(), { "a", "b" })
 end)
 
-known("bug/deleted-keys-do-not-pile-up", "upstream bug: every deleted dictionary key keeps its node", function()
+test("bug/deleted-keys-do-not-pile-up", function()
 	local v = value({ items = {} })
 	for i = 1, 100 do
 		v.items[`id{i}`]({ count = 1 })

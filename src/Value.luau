@@ -96,6 +96,19 @@ end
 local function createCallbackFn(fnKey: string)
 	return function(value: Value<any>)
 		return function<T>(cb: (T) -> () -> ())
+			-- The node may have been dropped with its key while the caller held on to it.
+			local node: any = value
+			local parent = rawget(node, PARENT_KEY)
+			while parent do
+				local siblings = rawget(parent, CHILDREN_KEY)
+				if not siblings then
+					siblings = {}
+					rawset(parent, CHILDREN_KEY, siblings)
+				end
+				siblings[rawget(node, KEY_KEY)] = siblings[rawget(node, KEY_KEY)] or node
+				node, parent = parent, rawget(parent, PARENT_KEY)
+			end
+
 			local registration: Registration = { callback = cb :: any }
 			local current = rawget(value, fnKey) :: any
 			local changedCbs = if current then table.clone(current) else {}
@@ -282,6 +295,13 @@ meta.__call = function(value: Value<any>, ...)
 	pruneChildren(value)
 	sendChangedSignalToChildren(value, true)
 	fireChangeAndReplicate(value, raw, "set", shouldReplicate, updatedRaw)
+
+	if updatedRaw == nil and parentValue and resolve(value) == nil and not hasCallbackDeep(value) then
+		local siblings = rawget(parentValue, CHILDREN_KEY)
+		if siblings and siblings[key] == value then
+			siblings[key] = nil
+		end
+	end
 
 	return updatedRaw
 end
