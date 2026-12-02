@@ -702,7 +702,7 @@ test("bug/data-is-dropped-after-an-external-session-end", function()
 	eq(w.server.data[me], nil)
 end)
 
-known("bug/late-callback-skips-departed-players", "upstream bug: the message is handled for a player who left and again on the next join", function()
+test("bug/late-callback-skips-departed-players", function()
 	local w = world()
 	w.server.service:sendGlobalMessage("Gift", 1, { amount = 1 })
 	local me = join()

@@ -190,16 +190,22 @@ function DataServiceServer:_playerAdded(player: Player)
 		end
 
 		local waitConnection: any
+		local endConnection: any
 		waitConnection = self._globalCallbackAdded:Connect(function(key: string)
 			if key ~= messageData.key then
 				return
 			end
 
+			waitConnection:Disconnect()
+			endConnection:Disconnect()
+
 			local newCb = self._globalCallbacks[messageData.key]
 			if (newCb :: any)(player, messageData.data) ~= false then
 				processed()
 			end
-
+		end)
+		-- The message stays in the profile, so the player gets it on the next join.
+		endConnection = profile.OnSessionEnd:Connect(function()
 			waitConnection:Disconnect()
 		end)
 	end)
