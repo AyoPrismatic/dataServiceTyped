@@ -3,6 +3,7 @@ local KEY_KEY = "___K"
 local CHILDREN_KEY = "___C"
 local CONTAINER_KEY = "___X"
 local REPLICATOR_KEY = "___R"
+local PATH_KEY = "___W"
 local CHANGED_KEY = "_ChangedCbs"
 local ARRAY_INSERTED_KEY = "_OnInsertCbs"
 local ARRAY_REMOVED_KEY = "_OnRemoveCbs"
@@ -12,20 +13,20 @@ local CALLBACK_KEYS = { CHANGED_KEY, ARRAY_INSERTED_KEY, ARRAY_REMOVED_KEY, KEY_
 local meta = {}
 local Value = { shouldRecordPath = false }
 
--- The node's current raw value. Only the root holds a table, everything else is looked up
--- through its parents, so a replaced table can't leave stale nodes behind.
+-- The node's current raw value. Nodes hold the root table and their path (own key first), so
+-- a replaced table in between can't leave stale nodes behind.
 local function resolve(value: any): any
-	local parent = rawget(value, PARENT_KEY)
-	if parent == nil then
-		return rawget(value, CONTAINER_KEY)
+	local raw = rawget(value, CONTAINER_KEY)
+	local path = rawget(value, PATH_KEY)
+	for i = #path, 1, -1 do
+		if type(raw) ~= "table" then
+			return nil
+		end
+
+		raw = raw[path[i]]
 	end
 
-	local container = resolve(parent)
-	if type(container) ~= "table" then
-		return nil
-	end
-
-	return container[rawget(value, KEY_KEY)]
+	return raw
 end
 
 local function hasCallbackDeep(value: any): boolean
@@ -154,21 +155,9 @@ local function fireChangeAndReplicate<T>(
 
 	-- Replicate first: callbacks can write again, and the newer value has to be sent last.
 	if shouldReplicate then
-		local path = if Value.shouldRecordPath then {} else nil
-		local replicaterFn
-		local node: any = value
-		repeat
-			local pathKey = rawget(node, KEY_KEY)
-			if path and pathKey ~= nil then
-				table.insert(path, pathKey)
-			end
-
-			replicaterFn = replicaterFn or rawget(node, REPLICATOR_KEY)
-			node = rawget(node, PARENT_KEY)
-		until node == nil
-
+		local replicaterFn = rawget(value, REPLICATOR_KEY) :: any
 		if replicaterFn then
-			(replicaterFn :: any)(replicateType, path, ...)
+			replicaterFn(replicateType, if Value.shouldRecordPath then rawget(value, PATH_KEY) else nil, ...)
 		end
 	end
 
@@ -356,10 +345,19 @@ type function ValueType(T)
 end
 
 function Value.new<T>(raw: T, key: string?, parent: Value<any>?, replicator: (({ string }, any?) -> ())?): ValueType<T>
+	local path = {}
+	if parent then
+		raw = rawget(parent :: any, CONTAINER_KEY) :: any
+		replicator = replicator or rawget(parent :: any, REPLICATOR_KEY) :: any
+		path = { key }
+		table.move(rawget(parent :: any, PATH_KEY) :: any, 1, #rawget(parent :: any, PATH_KEY), 2, path)
+	end
+
 	local value = setmetatable({
 		[KEY_KEY] = key,
 		[PARENT_KEY] = parent,
-		[CONTAINER_KEY] = if parent then nil else raw,
+		[CONTAINER_KEY] = raw, -- always the root's table
+		[PATH_KEY] = path,
 		[REPLICATOR_KEY] = replicator,
 		[CHILDREN_KEY] = nil,
 	}, meta)
