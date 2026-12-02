@@ -648,7 +648,7 @@ test("bug/leaving-while-loading", function()
 	eq(raw and raw.MetaData.ActiveSession, nil)
 end)
 
-known("bug/leaving-during-on-player-init", "upstream bug: the departed player's data stays in the data table", function()
+test("bug/leaving-during-on-player-init", function()
 	local w = world()
 	function w.server.service:onPlayerInit()
 		task.wait(1)

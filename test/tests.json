@@ -1,7 +1,7 @@
 {
-	"passed": 47,
+	"passed": 48,
 	"failed": 0,
-	"known_failures": 11,
+	"known_failures": 10,
 	"tests": [
 		{"id": "value/get-set-update", "status": "pass"},
 		{"id": "value/raw-table-is-shared-not-copied", "status": "pass"},
@@ -43,7 +43,7 @@
 		{"id": "service/option-viewed-user-and-dont-save", "status": "pass"},
 		{"id": "bug/failed-load-kicks-the-player", "status": "pass"},
 		{"id": "bug/leaving-while-loading", "status": "pass"},
-		{"id": "bug/leaving-during-on-player-init", "status": "known_failure", "note": "upstream bug: the departed player's data stays in the data table"},
+		{"id": "bug/leaving-during-on-player-init", "status": "pass"},
 		{"id": "bug/wait-for-data-when-the-player-leaves", "status": "known_failure", "note": "upstream bug: waiting threads hang forever"},
 		{"id": "bug/wait-for-data-inside-player-removing", "status": "known_failure", "note": "upstream bug: the thread hangs forever"},
 		{"id": "bug/data-is-dropped-after-an-external-session-end", "status": "known_failure", "note": "upstream bug: the data table keeps players whose session ended elsewhere"},

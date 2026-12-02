@@ -290,6 +290,10 @@ function DataServiceServer.onPlayerInit<T>(_self: DataServiceServer<T>, _player:
 
 function DataServiceServer._initPlayer<T>(self: DataServiceServer<any>, player: Player, data: T): ()
 	self:onPlayerInit(player, data)
+	if not self._profiles[player] then -- Left while onPlayerInit yielded
+		return
+	end
+
 	self.networker:fire(player, "load", data)
 
 	self.data[player] = Value.new(data, nil, nil, function(replicateType: string, path: { string }, ...)
