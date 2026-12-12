@@ -1,5 +1,5 @@
 {
-	"passed": 58,
+	"passed": 64,
 	"failed": 0,
 	"known_failures": 0,
 	"tests": [
@@ -28,6 +28,12 @@
 		{"id": "bug/changed-inside-callbacks", "status": "pass"},
 		{"id": "bug/insert-position-of-duplicates", "status": "pass"},
 		{"id": "bug/nested-callbacks-survive-a-missing-key", "status": "pass"},
+		{"id": "value/write-event-order", "status": "pass"},
+		{"id": "value/callbacks-connected-mid-write-see-that-write", "status": "pass"},
+		{"id": "value/reentrant-writes", "status": "pass"},
+		{"id": "value/post-replication-read-without-listeners", "status": "pass"},
+		{"id": "value/key-restored-during-replication", "status": "pass"},
+		{"id": "value/unobserved-writes", "status": "pass"},
 		{"id": "service/join-replicate-leave", "status": "pass"},
 		{"id": "service/client-writes-stay-local", "status": "pass"},
 		{"id": "service/clients-cannot-call-the-server", "status": "pass"},

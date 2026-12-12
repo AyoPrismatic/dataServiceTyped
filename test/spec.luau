@@ -338,6 +338,187 @@ test("bug/nested-callbacks-survive-a-missing-key", function()
 	deepEq({ got[#got - 1], got[#got] }, { 2, 3 })
 end)
 
+test("value/write-event-order", function()
+	local log, rec = recorder()
+	local function on(name)
+		return function(...)
+			rec(name, ...)
+		end
+	end
+	local function changed(name)
+		return function(_, ...) -- previous value and key, without the new value
+			rec(name, ...)
+		end
+	end
+	local v = value({ bag = { n = 1 }, list = { 1 } }, function(kind)
+		rec("send", kind)
+	end)
+	v.Changed(changed("root"))
+	v.bag.Changed(changed("bag"))
+	v.bag.n.Changed(on("n"))
+	v.bag.OnKeyAdded(on("added"))
+	v.bag.OnKeyRemoved(on("removed"))
+	v.list.Changed(changed("list"))
+	v.list.OnInsert(on("inserted"))
+	v.list.OnRemove(on("taken"))
+	local function expect(expected)
+		deepEq(log, expected)
+		table.clear(log)
+	end
+	v.bag({ n = 2 }) -- descendants fire before the send, and only get the new value
+	expect({ { "n", 2 }, { "send", "set" }, { "bag", { n = 1 }, "nil" }, { "root", { n = 1 }, "bag" } })
+	v.bag.x(3)
+	expect({ { "send", "set" }, { "added", "x", 3 }, { "bag", "nil", "x" }, { "root", "nil", "bag" } })
+	v.bag.x(nil)
+	expect({ { "send", "set" }, { "removed", "x", 3 }, { "bag", 3, "x" }, { "root", 3, "bag" } })
+	v.bag(nil)
+	expect({ { "n", "nil" }, { "send", "set" }, { "bag", { n = 2 }, "nil" }, { "root", { n = 2 }, "bag" } })
+	v.list.Insert(2)
+	expect({ { "send", "insert" }, { "list", "nil", "nil" }, { "root", "nil", "list" }, { "inserted", 2, 2 } })
+	v.list.Remove(1)
+	expect({ { "send", "remove" }, { "list", "nil", "nil" }, { "root", "nil", "list" }, { "taken", 1, 1 } })
+end)
+
+test("value/callbacks-connected-mid-write-see-that-write", function()
+	local log, rec = recorder()
+	local v
+	v = value({ a = { b = 1 } }, function()
+		v.a.Changed(function(new)
+			rec("from-replicator", new.b)
+		end)
+	end)
+	v.a.b(function(prev) -- nothing listens yet when the write starts
+		v.a.b.Changed(function(new, old)
+			rec("from-updater", new, old)
+			v.Changed(function()
+				rec("from-callback")
+			end)
+		end)
+		return prev + 1
+	end)
+	deepEq(log, { { "from-updater", 2, 1 }, { "from-replicator", 2 }, { "from-callback" } })
+end)
+
+test("value/reentrant-writes", function()
+	-- unobserved: applied before it is sent, newer value sent last
+	local sent, u = {}, nil
+	u = value({ n = 0 }, function(_, _, new)
+		table.insert(sent, { new, u.n() })
+		if new == 1 then
+			u.n(2)
+		end
+	end)
+	eq(u.n(1), 1) -- a write returns what it wrote, whoever wrote after it
+	eq(u.n(), 2)
+	deepEq(sent, { { 1, 1 }, { 2, 2 } })
+	u.n.Changed(function(new)
+		if new == 3 then
+			u.n(4)
+		end
+	end)
+	eq(u.n(3), 3)
+	eq(u.n(), 4)
+
+	-- observed: the outer write's callbacks run afterwards and see the newest value
+	local log, rec = recorder()
+	local v
+	v = value({ items = {} }, function(_, _, new)
+		rec("send", new)
+		if new == 1 then
+			v.items.x(2)
+		end
+	end)
+	v.items.OnKeyAdded(function(...)
+		rec("added", ...)
+	end)
+	v.items.x.Changed(function(new, prev)
+		rec("x", new, prev)
+	end)
+	v.items.x(1)
+	deepEq(log, { { "send", 1 }, { "send", 2 }, { "x", 2, 1 }, { "added", "x", 2 }, { "x", 2, "nil" } })
+end)
+
+test("value/post-replication-read-without-listeners", function()
+	local log, rec = recorder()
+	local raw = { x = 1 }
+	local v = value(raw, function()
+		rec("send")
+		setmetatable(raw, {
+			__index = function(_, key)
+				rec("read", key)
+				return 2
+			end,
+		})
+		raw.x = nil
+	end)
+	eq(v.x(3), 3)
+	deepEq(log, { { "send" }, { "read", "x" } })
+end)
+
+test("value/key-restored-during-replication", function()
+	local log, rec = recorder()
+	local v
+	v = value({ x = true }, function(_, _, new)
+		rec("send", new)
+		if new == nil then
+			v.x(false)
+		end
+	end)
+	v.OnKeyAdded(function(...)
+		rec("added", ...)
+	end)
+	v.OnKeyRemoved(function(...)
+		rec("removed", ...)
+	end)
+	v.x(nil)
+	eq(v.x(), false)
+	deepEq(log, { { "send", "nil" }, { "send", false }, { "added", "x", false } })
+end)
+
+test("value/unobserved-writes", function()
+	local sent = 0
+	local v = value({ a = { b = 1, c = {} }, list = { { n = 1 } } }, function()
+		sent += 1
+	end)
+	-- nodes made by reading are still dropped with their keys
+	local held = v.a.b
+	local _, _ = v.a.c.d, v.list[1].n
+	v.a({})
+	v.list.Remove()
+	eq(next(rawget(v.a, "___C")), nil)
+	eq(next(rawget(v.list, "___C")), nil)
+	held(2)
+	eq(v().a.b, 2)
+
+	v.a(5)
+	local before = sent
+	throws(function()
+		held(3)
+	end, "attempted to set 'b' but its parent is number")
+	eq(v().a, 5)
+	eq(sent, before)
+
+	-- listeners added after those writes, removed, and added again
+	v.a({ b = 1 })
+	local log, rec = recorder()
+	local off = held.Changed(function(new)
+		rec("b", new)
+	end)
+	v.list.Changed(function()
+		rec("list")
+	end)
+	v.a({ b = 2 })
+	off()
+	off()
+	v.a({ b = 3 })
+	v.list.Insert({ n = 2 })
+	held.Changed(function(new)
+		rec("again", new)
+	end)
+	v.a({ b = 4 })
+	deepEq(log, { { "b", 2 }, { "list" }, { "again", 4 } })
+end)
+
 -- Service -----------------------------------------------------------------------
 
 local Players = H.services.Players

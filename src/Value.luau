@@ -164,7 +164,7 @@ local function fireChangeAndReplicate<T>(
 	local immediateParentValue = rawget(value, PARENT_KEY) :: any
 	if immediateParentValue ~= nil and replicateType == "set" then
 		local key = rawget(value, KEY_KEY)
-		local rawValue = value()
+		local rawValue = resolve(value)
 
 		if prevRawValue == nil and rawValue ~= nil then
 			local keyAddedCbs = rawget(immediateParentValue, KEY_ADDED_KEY) :: any
@@ -283,8 +283,10 @@ meta.__call = function(value: Value<any>, ...)
 	end
 
 	local updatedRaw = rawParent[key]
-	pruneChildren(value)
-	sendChangedSignalToChildren(value, true)
+	if rawget(value, CHILDREN_KEY) then -- both are no-ops on a leaf
+		pruneChildren(value)
+		sendChangedSignalToChildren(value, true)
+	end
 	fireChangeAndReplicate(value, raw, "set", shouldReplicate, updatedRaw)
 
 	if updatedRaw == nil and parentValue and resolve(value) == nil and not hasCallbackDeep(value) then
