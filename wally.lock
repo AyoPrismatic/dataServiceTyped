@@ -4,7 +4,7 @@ registry = "test"
 
 [[package]]
 name = "ayoprismatic/dataservicetyped"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [["Networker", "ayoprismatic/networker@1.0.0"], ["Signal", "ayoprismatic/signal@1.0.0"], ["ProfileStore", "ayoprismatic/profilestore@1.0.0"]]
 
 [[package]]

@@ -3,7 +3,7 @@
 > It is not affiliated with or endorsed by the upstream author. For the original package, use `leifstout/dataservicetyped` on Wally.
 >
 > ```toml
-> DataService = "ayoprismatic/dataservicetyped@^1.0.0"
+> DataService = "ayoprismatic/dataservicetyped@^1.0.1"
 > ```
 >
 > Every change is listed in [CHANGELOG.md](CHANGELOG.md).

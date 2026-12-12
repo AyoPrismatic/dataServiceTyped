@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Reduced overhead on leaf writes while preserving replication and callback order.
+
 ## 1.0.0
 
 Fork of `leifstout/dataservicetyped@1.0.5` (tag V1.0.5, 300434d). Same public API: the
