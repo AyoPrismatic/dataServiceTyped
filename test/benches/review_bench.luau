@@ -98,6 +98,35 @@ H.bench(base, now, {
 		end,
 	},
 	{
+		"write held node, no listeners",
+		function(Value)
+			return value(Value).items.item5.meta.level
+		end,
+		function(_, node)
+			for i = 1, N do
+				node(i)
+			end
+		end,
+	},
+	{
+		"update items after reading 200 counts",
+		function(Value)
+			local v = value(Value)
+			for i = 1, 200 do
+				v.items[`item{i}`].count()
+			end
+			return v
+		end,
+		function(_, v)
+			for i = 1, 50 do
+				v.items(function(items)
+					items.item7.count = i
+					return items
+				end)
+			end
+		end,
+	},
+	{
 		"update items dictionary (mutate+return)",
 		watched,
 		function(_, v)
