@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 export type DataOptions<T> = {
 	template: T,
 	useMock: boolean?,

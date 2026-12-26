@@ -1,4 +1,6 @@
---!nocheck
+--!strict
+--!optimize 2
+
 -- lihfolk-ignore-file: datastore-no-pcall, datastore-setasync-player
 -- (the calls go to the fake cloud, and an unexpected error must fail the test)
 -- DataServiceTyped spec. Run from the repo root after `wally install`: `lune run test/spec`
@@ -9,11 +11,11 @@
 local fs = require("@lune/fs")
 local H = require("./harness")
 local Cloud = require("./cloud")
-local test, known, eq, deepEq, throws = H.test, H.known, H.eq, H.deepEq, H.throws
+local test, eq, deepEq, throws = H.test, H.eq, H.deepEq, H.throws
 local task, S = H.task, H.scheduler
 H.options.maxSteps = 60000
 
-local function installed(root, name)
+local function installed(root: string, name: string)
 	for _, folder in fs.readDir(root) do
 		if string.find(folder, `_{name}@`, 1, true) then
 			return H.load(`{root}/{folder}/{name}`)
@@ -33,15 +35,16 @@ local specs = {
 local Value = H.require(H.build(specs.src.children.Value, "Value"))
 local function recorder()
 	local log = {}
-	return log, function(...)
-		local entry = { ... }
-		for i = 1, select("#", ...) do
-			entry[i] = if entry[i] == nil then "nil" else entry[i]
+	return log,
+		function(...)
+			local entry = { ... }
+			for i = 1, select("#", ...) do
+				entry[i] = if entry[i] == nil then "nil" else entry[i]
+			end
+			table.insert(log, entry)
 		end
-		table.insert(log, entry)
-	end
 end
-local function value(raw, replicator)
+local function value(raw: any, replicator: ((...any) -> ())?): any
 	return Value.new(raw, nil, nil, replicator)
 end
 
@@ -53,7 +56,7 @@ test("value/get-set-update", function()
 	eq(v.coins(7), 7)
 	eq(v().coins, 7)
 	eq(
-		v.coins(function(prev)
+		v.coins(function(prev: number)
 			return prev + 1
 		end),
 		8
@@ -115,7 +118,7 @@ test("bug/replacing-a-table-fires-its-children", function()
 		rec("c", new)
 	end)
 	v.a({ b = { c = 2 } })
-	table.sort(log, function(x, y)
+	table.sort(log, function(x: { any }, y: { any })
 		return x[1] < y[1]
 	end)
 	deepEq(log, { { "b", 2 }, { "c", 2 } })
@@ -202,10 +205,10 @@ test("value/replication", function()
 	Value.shouldRecordPath = true
 	local log = {}
 	local v = value({ a = { b = { c = 1 } }, list = { 1 } }, function(kind, path, ...)
-		table.insert(log, { kind, table.clone(path), n = select("#", ...), ... })
+		table.insert(log, { kind, table.clone(path), select("#", ...), ... })
 	end)
 	v.a.b.c(2)
-	v.a.b.c(function(prev)
+	v.a.b.c(function(prev: number)
 		return prev + 1
 	end)
 	v.a.b.c(4, false)
@@ -217,12 +220,12 @@ test("value/replication", function()
 	v.list.Remove(1, false)
 	Value.shouldRecordPath = false
 	deepEq(log, {
-		{ "set", { "c", "b", "a" }, n = 1, 2 },
-		{ "set", { "c", "b", "a" }, n = 1, 3 },
-		{ "set", { "c", "b", "a" }, n = 1 },
-		{ "insert", { "list" }, n = 2, 5 },
-		{ "insert", { "list" }, n = 2, 6, 1 },
-		{ "remove", { "list" }, n = 1, 1 },
+		{ "set", { "c", "b", "a" }, 1, 2 },
+		{ "set", { "c", "b", "a" }, 1, 3 },
+		{ "set", { "c", "b", "a" }, 1 },
+		{ "insert", { "list" }, 2, 5 },
+		{ "insert", { "list" }, 2, 6, 1 },
+		{ "remove", { "list" }, 1, 1 },
 	})
 end)
 
@@ -249,11 +252,11 @@ end)
 for seed = 1, 10 do
 	test(`value/fuzz-leaf-writes-{seed}`, function()
 		local x = seed * 7919
-		local function rand(n)
+		local function rand(n: number): number
 			x = (x * 1103515245 + 12345) % 2147483648
 			return (x // 65536) % n + 1
 		end
-		local function make(depth)
+		local function make(depth: number): { [string]: any }
 			local t = {}
 			for i = 1, 3 do
 				t[`k{i}`] = if depth == 0 then rand(100) else make(depth - 1)
@@ -295,7 +298,7 @@ test("bug/no-stale-tables-after-replacing-a-parent", function()
 end)
 
 test("bug/changed-inside-callbacks", function()
-	local v, log = value({ a = 1 }), {}
+	local v, log = value({ a = 1 }), {} :: { number | string }
 	local off
 	off = v.a.Changed(function()
 		off()
@@ -387,7 +390,7 @@ test("value/callbacks-connected-mid-write-see-that-write", function()
 			rec("from-replicator", new.b)
 		end)
 	end)
-	v.a.b(function(prev) -- nothing listens yet when the write starts
+	v.a.b(function(prev: number) -- nothing listens yet when the write starts
 		v.a.b.Changed(function(new, old)
 			rec("from-updater", new, old)
 			v.Changed(function()
@@ -397,6 +400,27 @@ test("value/callbacks-connected-mid-write-see-that-write", function()
 		return prev + 1
 	end)
 	deepEq(log, { { "from-updater", 2, 1 }, { "from-replicator", 2 }, { "from-callback" } })
+end)
+
+test("value/subscribe-during-parent-replacement", function()
+	local v = value({ items = { apple = { count = 1 } } })
+	local held = v.items.apple.count
+	v.items({ apple = { count = 2 } })
+	eq(held(), 2)
+
+	local log, rec = recorder()
+	local off: () -> ()
+	v.items(function()
+		off = held.Changed(rec)
+		return { apple = { count = 3 } }
+	end)
+	off()
+	v.items({ apple = { count = 4 } })
+	v.items.apple.Changed(function()
+		held.Changed(rec)
+	end)
+	v.items({ apple = { count = 5 } })
+	deepEq(log, { { 3 }, { 5 } })
 end)
 
 test("value/reentrant-writes", function()
@@ -440,7 +464,7 @@ end)
 
 test("value/post-replication-read-without-listeners", function()
 	local log, rec = recorder()
-	local raw = { x = 1 }
+	local raw: { x: number? } = { x = 1 }
 	local v = value(raw, function()
 		rec("send")
 		setmetatable(raw, {
@@ -524,20 +548,23 @@ end)
 local Players = H.services.Players
 local template = { coins = 5, list = {}, nested = { a = { b = 1 } } }
 
-local function world(options, cloudOptions)
+type Settings = { [string]: any }
+type TestServer = Cloud.Server & { data: any, service: any, store: any, client: () -> any }
+
+local function world(options: Settings?, cloudOptions: Settings?)
 	for _, player in Players:GetPlayers() do
 		player:Destroy()
 	end
 	H.data[Players].events = {}
 	local w = { cloud = Cloud.new(cloudOptions) }
 	Cloud.pump(w.cloud)
-	function w.open(jobId, extra)
-		local server = Cloud.server(w.cloud, jobId)
+	function w.open(jobId: string, extra: Settings?)
+		local server = Cloud.server(w.cloud, jobId) :: TestServer
 		local folder = H.instance("Folder", "Packages")
 		H.build(specs.signal, "Signal", folder)
 		local networker = H.build(specs.networker, "Networker", folder)
 		H.build(specs.profileStore, "ProfileStore", folder)
-		local config = table.clone(options or {})
+		local config: Settings = table.clone(options or {})
 		config.template = config.template or Cloud.copy(template)
 		for k, v in extra or {} do
 			config[k] = v
@@ -568,15 +595,15 @@ local function world(options, cloudOptions)
 	w.server = w.open("a")
 	return w
 end
-local function join(name, userId)
+local function join(name: string?, userId: number?)
 	local player = H.join(name or "Me", userId or 1)
 	H.localPlayer = player
 	return player
 end
-local function key(player)
+local function key(player: H.FakeInstance)
 	return `PLAYER_{player.UserId}`
 end
-local function kicked(player)
+local function kicked(player: H.FakeInstance)
 	return H.data[player].kicked
 end
 
@@ -611,6 +638,48 @@ test("service/join-replicate-leave", function()
 	deepEq(raw.UserIds, { 1 })
 end)
 
+test("service/client-preview-uses-template", function()
+	local w = world()
+	H.env.running = false
+	local client = w.server.client()
+	H.env.running = true
+	deepEq(client(), template)
+end)
+
+test("service/replicate-numeric-path", function()
+	local w = world()
+	local me = join()
+	task.wait(1)
+	local client = w.server.client()
+	local list = w.server.data[me].list
+	list.Insert({ count = 1 })
+	local held = client.list[1].count
+	list[1].count(2)
+	eq(held(), 2)
+	list.Insert({ count = 3 }, 1)
+	eq(held(), 3)
+	list[2].count(4)
+	eq(client.list[2].count(), 4)
+end)
+
+test("service/replicate-only-to-owner", function()
+	local w = world()
+	local me = join()
+	task.wait(1)
+	local client = w.server.client()
+	local before = #H.remoteLog
+	local other = H.join("Other", 2)
+	task.wait(1)
+	w.server.data[other].coins(17)
+	eq(#H.remoteLog, before + 2)
+	eq(H.remoteLog[before + 1].player, other)
+	eq(H.remoteLog[before + 2].player, other)
+	eq(client.coins(), 5)
+	w.server.data[me].coins(12)
+	eq(client.coins(), 12)
+	eq(w.server.data[other].coins(), 17)
+end)
+
 test("service/client-writes-stay-local", function()
 	local w = world()
 	local me = join()
@@ -642,7 +711,7 @@ end)
 
 test("service/on-player-init-and-reconcile", function()
 	local w = world()
-	function w.server.service:onPlayerInit(_, data)
+	function w.server.service:onPlayerInit(_, data: { joins: number? })
 		data.joins = (data.joins or 0) + 1
 	end
 	w.cloud.put("Default", "PLAYER_1", {
@@ -803,11 +872,11 @@ test("service/option-viewed-user-and-dont-save", function()
 end)
 
 test("bug/failed-load-kicks-the-player", function()
-	local w = world({ dontSave = true }) -- GetAsync returns nil for a key that does not exist
+	world({ dontSave = true }) -- GetAsync returns nil for a key that does not exist
 	local me = join()
 	task.wait(1)
 	eq(kicked(me), "Profile load fail - Please rejoin")
-	w = world(nil, {
+	world(nil, {
 		fail = function()
 			return "down"
 		end,
@@ -817,6 +886,16 @@ test("bug/failed-load-kicks-the-player", function()
 	H.leave(me)
 	task.wait(30)
 	eq(#H.takeErrors(), 0)
+end)
+
+test("service/failed-read-after-departure", function()
+	local w = world({ dontSave = true }, { latency = 1 })
+	local me = join()
+	H.leave(me)
+	task.wait(3)
+	eq(kicked(me), nil)
+	eq(w.server.data[me], nil)
+	eq(w.server.service._loadingPlayers[me], nil)
 end)
 
 test("bug/leaving-while-loading", function()
@@ -939,7 +1018,7 @@ test("bug/writes-inside-callbacks-replicate-in-order", function()
 			data.list.Remove(1)
 		end
 	end)
-	data.list.Changed(function(list)
+	data.list.Changed(function(list: { string })
 		if #list == 1 and list[1] == "a" then
 			data.list.Insert("b")
 		end
@@ -984,7 +1063,7 @@ end)
 
 test("bug/updater-that-replaces-its-parent", function()
 	local v = value({ a = { b = 1 } })
-	v.a.b(function(prev)
+	v.a.b(function(prev: number)
 		v.a({ b = 10 })
 		return prev + 1
 	end)
@@ -1010,7 +1089,7 @@ end)
 
 test("bug/remove-position-after-a-callback-edits-the-array", function()
 	local v, at = value({ list = { 1, 2, 3 } }), nil
-	v.list.Changed(function(list)
+	v.list.Changed(function(list: { number })
 		if #list == 2 then
 			v.list.Insert(9)
 		end
@@ -1025,7 +1104,7 @@ end)
 for _, how in { "shutdown", "another-server" } do
 	test(`bug/removing-callbacks-run-on-{how}`, function()
 		local w = world()
-		w.server.service:addPlayerRemovingCallback(function(_, data)
+		w.server.service:addPlayerRemovingCallback(function(_, data: { coins: number })
 			data.coins += 1
 		end)
 		local me = join()
@@ -1037,7 +1116,9 @@ for _, how in { "shutdown", "another-server" } do
 			local folder = H.instance("Folder", "Packages")
 			Other.run(function()
 				return H.require(H.build(specs.profileStore, "ProfileStore", folder))
-			end).New("Default", template):StartSessionAsync(key(me))
+			end)
+				.New("Default", template)
+				:StartSessionAsync(key(me))
 			eq(kicked(me), "Profile session end - Please rejoin")
 		end
 		task.wait(1)

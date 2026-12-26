@@ -1,11 +1,13 @@
---!nocheck
+--!strict
+--!optimize 2
+
 -- A/B bench of Value: upstream 1.0.5 (test/upstream) vs src, medians. From the repo root:
 -- `lune run test/benches/review_bench [case filter]`; BASE=<dir> compares against another
 -- copy of src. The save is a typical one: 200 inventory items with nested tables.
 
 local process = require("@lune/process")
 local H = require("../harness")
-local function load(dir)
+local function load(dir: string)
 	return H.require(H.tree(`{dir}/Value.luau`, "Value"))
 end
 local base, now = load(process.env.BASE or "test/upstream"), load("src")
@@ -21,10 +23,10 @@ local function save()
 	end
 	return data
 end
-local function value(Value)
+local function value(Value: any)
 	return Value.new(save(), nil, nil, noop)
 end
-local function watched(Value)
+local function watched(Value: any)
 	local v = value(Value)
 	v.Changed(noop)
 	v.items.Changed(noop)
@@ -141,7 +143,7 @@ H.bench(base, now, {
 	{
 		"add and remove a dictionary key",
 		watched,
-		function(_, v)
+		function(_, v: any)
 			for i = 1, 1000 do
 				v.items[`new{i}`]({ name = "x" })
 				v.items[`new{i}`](nil)

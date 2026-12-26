@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local RunService = game:GetService("RunService")
 
 local DataServiceClient = require(script.DataServiceClient)

@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -73,10 +76,10 @@ local DataServiceServer = {
 	_profiles = {} :: any,
 	_loadingPlayers = {} :: { [Player]: boolean },
 	_removing = {} :: { [Player]: boolean },
-	_waitSignals = {} :: { [Player]: Signal.Signal<any> },
+	_waitSignals = {} :: { [Player]: typeof(Signal.new()) },
 	_removalFunctions = {} :: { (player: Player, data: any) -> () },
 	_globalCallbacks = {} :: { [string]: (player: Player, { any }) -> boolean? },
-	_globalCallbackAdded = Signal.new() :: Signal.Signal<string>,
+	_globalCallbackAdded = Signal.new(),
 	data = {} :: { [Player]: Value.Value<any> },
 }
 
@@ -92,12 +95,6 @@ function DataServiceServer:init<T>(options: DataOptions<T>)
 	self.networker = Networker.server.new("DataService", self, {})
 	self.playerStore = ProfileStore.New(options.profileStoreIndex or DEFAULT_PROFILE_STORE_INDEX, options.template)
 
-	for _, player: Player in Players:GetPlayers() do
-		task.spawn(function()
-			self:_playerAdded(player)
-		end)
-	end
-
 	Players.PlayerAdded:Connect(function(player: Player)
 		self:_playerAdded(player)
 	end)
@@ -105,6 +102,12 @@ function DataServiceServer:init<T>(options: DataOptions<T>)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		self:_playerRemoving(player)
 	end)
+
+	for _, player: Player in Players:GetPlayers() do
+		task.spawn(function()
+			self:_playerAdded(player)
+		end)
+	end
 
 	self.data.Service = self
 	return self.data
@@ -162,7 +165,9 @@ function DataServiceServer:_playerAdded(player: Player)
 
 	self._loadingPlayers[player] = nil
 	if not profile then
-		player:Kick(`Profile load fail - Please rejoin`)
+		if player:IsDescendantOf(Players) then
+			player:Kick(`Profile load fail - Please rejoin`)
+		end
 		return
 	end
 
@@ -186,7 +191,6 @@ function DataServiceServer:_playerAdded(player: Player)
 	self:_initPlayer(player, profile.Data)
 
 	if not player:IsDescendantOf(Players) then
-		player:Kick(`Profile load fail - Please rejoin`)
 		return
 	end
 
@@ -312,14 +316,14 @@ function DataServiceServer._initPlayer<T>(self: DataServiceServer<any>, player: 
 
 	self.networker:fire(player, "load", data)
 
-	self.data[player] = Value.new(data, nil, nil, function(replicateType: string, path: { string }, ...)
+	self.data[player] = Value.new(data, nil, nil, function(replicateType: string, path: { string | number }?, ...)
 		self.networker:fire(player, replicateType, path, ...)
 	end)
 
 	self:_resolveWaiters(player)
 end
 
-function DataServiceServer._resolveWaiters(self: DataServiceServer<any>, player: Player): ()
+function DataServiceServer._resolveWaiters(self: typeof(DataServiceServer), player: Player): ()
 	local waitSignal = self._waitSignals[player]
 	if waitSignal then
 		self._waitSignals[player] = nil
@@ -419,13 +423,13 @@ end
 	@within DataServiceServer
 	@yields
 	@param player Player
-	@return Data
+	@return Data?
 
 	Waits for the player's data to be initialized and returns it.
 	If the data is already available, it returns immediately.
 	Returns nil if the player leaves before their data loads.
 ]=]
-function DataServiceServer.waitForData(self: DataServiceServer<any>, player: Player): any
+function DataServiceServer.waitForData<T>(self: DataServiceServer<T>, player: Player): Value.Value<T>?
 	local data = self.data[player]
 	if data or not player:IsDescendantOf(Players) then
 		return data
@@ -451,21 +455,21 @@ function DataServiceServer.waitForData(self: DataServiceServer<any>, player: Pla
 end
 
 export type DataServiceServer<T> = typeof(DataServiceServer) & {
-	networker: Networker.Server,
-	data: { [Player]: Value.Value<any> },
+	networker: typeof(Networker.server.new("DataService", {}, {})),
+	data: { [Player]: Value.Value<T> },
 	options: DataOptions<T>,
 	playerStore: any,
 }
 
 export type Public<T> = {
-	waitForData: (self: any, player: Player) -> (),
+	waitForData: (self: any, player: Player) -> Value.Value<T>?,
 	onPlayerInit: (self: any, player: Player, data: T) -> (),
 	getProfile: (self: any, player: Player) -> any,
 	asyncGetProfile: (self: any, userId: number | string) -> any,
 	resetData: (self: any, player: Player) -> (),
 	addPlayerRemovingCallback: (self: any, fn: (player: Player, data: any) -> ()) -> () -> (),
 	addGlobalCallback: (self: any, key: string, cb: (player: Player, { any }) -> boolean?) -> (),
-	sendGlobalMessage: (self: any, key: string, userId: number | string, data: { any }) -> (),
+	sendGlobalMessage: (self: any, key: string, userId: number | string, data: { any }) -> boolean,
 }
 
 return DataServiceServer

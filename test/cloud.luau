@@ -1,18 +1,50 @@
---!nocheck
+--!strict
+--!optimize 2
+
 -- lihfolk-ignore-file: datastore-no-pcall, datastore-setasync-player
 -- (this file implements a fake DataStore; nothing here calls a real one)
 -- Fake Roblox cloud (from the ProfileStore fork's spec): DataStores with versions, latency
 -- and injected failures, plus MessagingService, shared by any number of fake servers.
 -- server.run(fn) runs fn with that server's game and services as globals. Time is virtual.
 
-
-
 local H = require("./harness")
 local task, S = H.task, H.scheduler
 
 local Cloud = {}
 
-local function copy(value)
+type Members = { [string]: any }
+type Version = { value: any, userIds: { number }, metadata: Members, time: number }
+type Entry = { value: any, versions: { Version }, created: number }
+type Store = { [string]: Entry }
+export type Server = {
+	JobId: string,
+	closing: { () -> () },
+	prints: { string },
+	alive: boolean,
+	game: H.FakeInstance,
+	heartbeat: typeof(H.signal()),
+	run: <T>(() -> T) -> T,
+	close: () -> (number, boolean),
+	crash: () -> (),
+}
+type Subscription = { fn: (any) -> (), server: Server }
+type State = {
+	[number]: Server,
+	latency: number,
+	stores: { [string]: Store },
+	topics: { [string]: { Subscription } },
+	calls: { [string]: number },
+	published: { { topic: string, message: any } },
+	messaging: boolean,
+	loseResponse: number?,
+	pageSize: number?,
+	fail: ((string, string, string) -> string?)?,
+	store: (string) -> Store,
+	raw: (string, string) -> any,
+	put: (string, string, any) -> (),
+}
+
+local function copy(value: any): any
 	if type(value) ~= "table" then
 		return value
 	end
@@ -25,8 +57,8 @@ end
 Cloud.copy = copy
 
 -- What a DataStore does to a value: JSON there and back, erroring on what it can't store.
-local function toJson(value)
-	local function check(v, path)
+local function toJson(value: any): any
+	local function check(v: any, path: string)
 		local t = type(v)
 		if t == "table" then
 			for k, inner in v do
@@ -42,8 +74,6 @@ local function toJson(value)
 	check(value, "")
 	return copy(value)
 end
-
-
 
 local os_ = table.clone(os)
 function os_.clock()
@@ -68,7 +98,7 @@ H.class("DataStoreOptions")
 H.methods.SetExperimentalFeatures = function() end
 
 -- A cloud: { latency, fail(op, store, key) -> message?, stores, topics, calls, log }
-function Cloud.new(options)
+function Cloud.new(options: Members?): State
 	local cloud = {
 		latency = 0.1,
 		stores = {},
@@ -76,29 +106,30 @@ function Cloud.new(options)
 		calls = {},
 		published = {},
 		messaging = true,
-	}
+	} :: State
 	for k, v in options or {} do
-		cloud[k] = v
+		(cloud :: Members)[k] = v
 	end
-	function cloud.store(name)
+	function cloud.store(name: string): Store
 		cloud.stores[name] = cloud.stores[name] or {}
 		return cloud.stores[name]
 	end
 	-- The raw stored value of a key (a copy), or nil.
-	function cloud.raw(store, key)
+	function cloud.raw(store: string, key: string): any
 		local entry = cloud.store(store)[key]
 		return entry and copy(entry.value)
 	end
-	function cloud.put(store, key, value)
-		local entry = cloud.store(store)[key] or { versions = {}, created = os_.time() * 1000 }
+	function cloud.put(store: string, key: string, value: any)
+		local entry: Entry = cloud.store(store)[key] or { versions = {}, created = os_.time() * 1000 }
 		cloud.store(store)[key] = entry
 		entry.value = copy(value)
-		table.insert(entry.versions, { value = copy(value), userIds = {}, metadata = {}, time = os_.time() * 1000 })
+		local version: Version = { value = copy(value), userIds = {}, metadata = {}, time = os_.time() * 1000 }
+		table.insert(entry.versions, version)
 	end
 	return cloud
 end
 
-local function keyInfo(entry, version)
+local function keyInfo(entry: Entry, version: number)
 	local v = entry.versions[version]
 	local proxy = newproxy(true) -- DataStoreKeyInfo is userdata
 	getmetatable(proxy).__index = {
@@ -115,8 +146,8 @@ local function keyInfo(entry, version)
 	return proxy
 end
 
-local function dataStore(cloud, name)
-	local function begin(op, key)
+local function dataStore(cloud: State, name: string)
+	local function begin(op: string, key: string)
 		cloud.calls[op] = (cloud.calls[op] or 0) + 1
 		task.wait(cloud.latency)
 		local message = cloud.fail and cloud.fail(op, name, key)
@@ -124,10 +155,10 @@ local function dataStore(cloud, name)
 			error(message, 0)
 		end
 	end
-	local function write(key, value, userIds, metadata)
+	local function write(key: string, value: any, userIds: { number }?, metadata: Members?): Entry
 		local entry = cloud.store(name)[key]
 		if not entry or entry.value == nil then
-			entry = entry or { versions = {} }
+			entry = entry or { versions = {}, created = 0, value = nil }
 			entry.created = os_.time() * 1000
 			cloud.store(name)[key] = entry
 		end
@@ -157,15 +188,13 @@ local function dataStore(cloud, name)
 		begin("Update", key)
 		local entry = cloud.store(name)[key]
 		local has = entry and entry.value ~= nil
-		local value, userIds, metadata = transform(
-			if has then copy(entry.value) else nil,
-			if has then keyInfo(entry, #entry.versions) else nil
-		)
+		local value, userIds, metadata =
+			transform(if has then copy(entry.value) else nil, if has then keyInfo(entry, #entry.versions) else nil)
 		if value == nil then
 			return nil, nil
 		end
 		entry = write(key, value, userIds, metadata)
-		if (cloud.loseResponse or 0) > 0 then
+		if cloud.loseResponse and cloud.loseResponse > 0 then
 			cloud.loseResponse -= 1
 			error("502: the write went through, the response was lost", 0)
 		end
@@ -193,7 +222,7 @@ local function dataStore(cloud, name)
 	function store:ListVersionsAsync(key, direction, minDate, maxDate)
 		begin("ListVersions", key)
 		local entry = cloud.store(name)[key]
-		local items = {}
+		local items: { { Version: string, CreatedTime: number } } = {}
 		for i, v in if entry then entry.versions else {} do
 			if (not minDate or v.time >= minDate) and (not maxDate or v.time <= maxDate) then
 				table.insert(items, { Version = tostring(i), CreatedTime = v.time })
@@ -201,7 +230,7 @@ local function dataStore(cloud, name)
 		end
 		if direction == SortDirection.Descending then
 			table.sort(items, function(a, b)
-				return tonumber(a.Version) > tonumber(b.Version)
+				return (tonumber(a.Version) :: number) > (tonumber(b.Version) :: number)
 			end)
 		end
 		local size = cloud.pageSize or 2
@@ -211,10 +240,10 @@ local function dataStore(cloud, name)
 			pages.IsFinished = page * size >= #items
 		end
 		update()
-		function pages:GetCurrentPage()
+		function pages.GetCurrentPage(_pages)
 			return table.move(items, (page - 1) * size + 1, math.min(page * size, #items), 1, {})
 		end
-		function pages:AdvanceToNextPageAsync()
+		function pages.AdvanceToNextPageAsync(_pages)
 			begin("Advance", key)
 			page += 1
 			update()
@@ -225,9 +254,9 @@ local function dataStore(cloud, name)
 end
 
 -- options: studio ("NoAccess" | "NoInternet" | "Access").
-function Cloud.server(cloud, jobId, options)
-	options = options or {}
-	local server = { JobId = jobId, closing = {}, prints = {}, alive = true }
+function Cloud.server(cloud: State, jobId: string, options: { studio: string? }?): Server
+	local studio = if options then options.studio else nil
+	local server = { JobId = jobId, closing = {}, prints = {}, alive = true } :: Server
 	local game = H.instance("DataModel", "Game", nil, { PlaceId = 1, JobId = jobId })
 	server.game = game
 	local heartbeat = H.signal()
@@ -236,11 +265,11 @@ function Cloud.server(cloud, jobId, options)
 	local DataStoreService = {}
 	function DataStoreService:GetDataStore(name)
 		local store = dataStore(cloud, name)
-		if options.studio and options.studio ~= "Access" then
-			store.SetAsync = function()
+		if studio and studio ~= "Access" then
+			store.SetAsync = function(_, _, _): ()
 				task.wait(cloud.latency)
 				error(
-					if options.studio == "NoInternet"
+					if studio == "NoInternet"
 						then "ConnectFail"
 						else "403: Cannot write to DataStore from studio if API access is not enabled",
 					0
@@ -251,7 +280,7 @@ function Cloud.server(cloud, jobId, options)
 	end
 
 	local MessagingService = {}
-	function MessagingService:SubscribeAsync(topic, fn)
+	function MessagingService:SubscribeAsync(topic: string, fn: (any) -> ())
 		task.wait(cloud.latency)
 		if not cloud.messaging then
 			error("MessagingService is down", 0)
@@ -270,7 +299,7 @@ function Cloud.server(cloud, jobId, options)
 			end,
 		}
 	end
-	function MessagingService:PublishAsync(topic, message)
+	function MessagingService:PublishAsync(topic: string, message: any)
 		table.insert(cloud.published, { topic = topic, message = message })
 		task.wait(cloud.latency)
 		if not cloud.messaging then
@@ -284,7 +313,7 @@ function Cloud.server(cloud, jobId, options)
 	end
 
 	local guid = 0
-	local services = {
+	local services: Members = {
 		DataStoreService = DataStoreService,
 		MessagingService = MessagingService,
 		HttpService = {
@@ -295,13 +324,13 @@ function Cloud.server(cloud, jobId, options)
 		},
 		RunService = setmetatable({
 			IsStudio = function()
-				return options.studio ~= nil
+				return studio ~= nil
 			end,
 			Heartbeat = heartbeat,
 		}, { __index = H.services.RunService }),
 	}
 	H.data[game].methods = {
-		GetService = function(_, name)
+		GetService = function(_, name: string)
 			return services[name] or H.services[name] or error(`no service {name}`)
 		end,
 		BindToClose = function(_, fn)
@@ -309,7 +338,7 @@ function Cloud.server(cloud, jobId, options)
 		end,
 	}
 
-	local globals = {
+	local globals: Members = {
 		game = game,
 		os = os_,
 		DateTime = DateTime,
@@ -323,7 +352,7 @@ function Cloud.server(cloud, jobId, options)
 			table.insert(server.prints, table.concat(parts, " "))
 		end,
 	}
-	function server.run(fn)
+	function server.run<T>(fn: () -> T): T
 		local saved = {}
 		for k, v in globals do
 			saved[k] = H.globals[k] or false
@@ -363,7 +392,7 @@ function Cloud.server(cloud, jobId, options)
 end
 
 -- Fires every live server's Heartbeat each virtual frame for as long as the test runs.
-function Cloud.pump(cloud)
+function Cloud.pump(cloud: State)
 	task.spawn(function()
 		while true do
 			task.wait()
@@ -375,6 +404,5 @@ function Cloud.pump(cloud)
 		end
 	end)
 end
-
 
 return Cloud

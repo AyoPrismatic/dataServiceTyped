@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local RunService = game:GetService("RunService")
 
 local Packages = script.Parent.Parent
@@ -9,16 +12,29 @@ if RunService:IsServer() then
 	return {} :: any
 end
 
+type ClientState<Data> = {
+	hasLoaded: boolean,
+	loadedSignal: typeof(Signal.new()),
+	networker: typeof(Networker.client.new("DataService", {})),
+	data: Data,
+}
+
 local DataServiceClient = {
 	hasLoaded = false,
 	loadedSignal = Signal.new(),
 }
 
+local function finishLoad<Data>(self: ClientState<Data>, value: Data)
+	self.data = value
+	self.hasLoaded = true
+	self.loadedSignal:Fire()
+end
+
 function DataServiceClient.init<T>(self: DataServiceClient<T>, template: T)
 	self.networker = Networker.client.new("DataService", self)
 
 	if not RunService:IsRunning() then
-		self:load(template)
+		finishLoad(self, Value.new(template))
 	end
 
 	if self.hasLoaded then
@@ -30,43 +46,38 @@ function DataServiceClient.init<T>(self: DataServiceClient<T>, template: T)
 	return self.data
 end
 
-function DataServiceClient.load<T>(self: DataServiceClient<T>, data: T)
-	self.data = Value.new(data)
-	self.hasLoaded = true
-	self.loadedSignal:Fire()
+function DataServiceClient.load<T>(self: ClientState<Value.Value<T>>, data: T)
+	finishLoad(self, Value.new(data))
 end
 
-function DataServiceClient.get<T>(self: DataServiceClient<T>, path: { string }): Value.Value<any>
+function DataServiceClient.get<Data>(self: ClientState<Data>, path: { string | number }): Value.Value<any>
 	if not self.hasLoaded then
 		self.loadedSignal:Wait()
 	end
 
-	local current = self.data
+	local current: any = self.data
 	for i = #path, 2, -1 do
 		local key = path[i]
-		current = (current :: any)[key]
+		current = current[key]
 	end
 
 	return current[path[1]]
 end
 
-function DataServiceClient.set<T>(self: DataServiceClient<T>, path: { string }, value: any?)
+function DataServiceClient.set<T>(self: DataServiceClient<T>, path: { string | number }, value: any?)
 	self:get(path)(value)
 end
 
-function DataServiceClient.insert<T>(self: DataServiceClient<T>, path: { string }, item: any, pos: number?)
-	self:get(path).Insert(item, pos)
+function DataServiceClient.insert<T>(self: DataServiceClient<T>, path: { string | number }, item: any, pos: number?)
+	local array = self:get(path) :: Value.Value<{ any }>
+	array.Insert(item, pos)
 end
 
-function DataServiceClient.remove<T>(self: DataServiceClient<T>, path: { string }, pos: number?)
-	self:get(path).Remove(pos)
+function DataServiceClient.remove<T>(self: DataServiceClient<T>, path: { string | number }, pos: number?)
+	local array = self:get(path) :: Value.Value<{ any }>
+	array.Remove(pos)
 end
 
-export type DataServiceClient<T> = typeof(DataServiceClient) & {
-	hasLoaded: boolean,
-	loadedSignal: Signal.Signal<>,
-	networker: Networker.Client,
-	data: Value.Value<T>,
-}
+export type DataServiceClient<T> = typeof(DataServiceClient) & ClientState<Value.Value<T>>
 
 return DataServiceClient
