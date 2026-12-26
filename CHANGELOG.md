@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2
+
+- Enabled strict Luau and optimization level 2. Fixed types for dictionary callbacks, `waitForData` and the boolean result of `sendGlobalMessage`.
+- Connected player events before loading existing players and skipped kicks after a player leaves during a failed load. Startup remains automatic.
+- Enabled native compilation for path lookup and skipped descendant notification walks where no child has registered a `Changed` listener.
+- Added regression coverage for late subscriptions, preview startup, numeric paths, owner-only replication and failed reads after departure.
+
 ## 1.0.1
 
 - Reduced overhead on leaf writes while preserving replication and callback order.

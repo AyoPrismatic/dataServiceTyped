@@ -1,9 +1,9 @@
 > **AI-improved fork.** This is `ayoprismatic/dataservicetyped`, a fork of [DataServiceTyped](https://github.com/leifstout/dataServiceTyped) by Leif Stout.
-> Its changes were made with AI assistance (Claude) and checked against an extra contract suite (`test/spec.luau`).
+> Its changes were made with AI assistance (Claude and Codex) and checked against an extra contract suite (`test/spec.luau`).
 > It is not affiliated with or endorsed by the upstream author. For the original package, use `leifstout/dataservicetyped` on Wally.
 >
 > ```toml
-> DataService = "ayoprismatic/dataservicetyped@^1.0.1"
+> DataService = "ayoprismatic/dataservicetyped@^1.0.2"
 > ```
 >
 > Every change is listed in [CHANGELOG.md](CHANGELOG.md).
